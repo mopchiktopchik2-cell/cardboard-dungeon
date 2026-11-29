@@ -39,6 +39,8 @@ public class Game : MonoBehaviour
     private int auditPassed;
     private int auditFailed;
     private bool shopSkillChoice;
+    private bool gameplayMarked;
+    private bool adShowing;
 
     public bool InputLocked => State != GameState.Combat;
     public bool InRun => State == GameState.Intro || State == GameState.Combat || State == GameState.Clear ||
@@ -92,6 +94,7 @@ public class Game : MonoBehaviour
 
         Debug.Log("[Cardboard] Boot complete");
         ToMenu();
+        StartCoroutine(NotifyReadyRoutine());
         if (QA && HasArg("-qaEquip")) StartCoroutine(QaEquipShot());
         else if (QA && HasArg("-qaSettingsShot")) StartCoroutine(QaSettingsShot());
         else if (QA && HasArg("-qaMenuPages")) StartCoroutine(QaMenuPages());
@@ -100,6 +103,14 @@ public class Game : MonoBehaviour
         else if (QA && HasArg("-qaEndless")) StartCoroutine(QaEndless());
         else if (QA && HasArg("-qaAudit")) StartCoroutine(QaAudit());
         else if (QA && HasArg("-qaTour")) StartCoroutine(QaTour());
+    }
+
+    private IEnumerator NotifyReadyRoutine()
+    {
+        // Даём UI один кадр, чтобы меню действительно было готово к вводу.
+        yield return null;
+        yield return null;
+        YandexSDK.NotifyReady();
     }
 
     private static bool HasArg(string arg)
@@ -719,6 +730,8 @@ public class Game : MonoBehaviour
         Player.Heal(9999f);
         Player.Invuln = 0f;
 
+        yield return QaFireballWallCheck();
+
         // Переход в следующую комнату должен вернуть 20% максимального HP.
         Player.QaInvincible = true;
         Player.Stats.hp = Player.Stats.maxHp * 0.5f;
@@ -730,6 +743,26 @@ public class Game : MonoBehaviour
         Player.QaInvincible = false;
         Player.Heal(9999f);
         yield return new WaitForSecondsRealtime(0.2f);
+    }
+
+    private IEnumerator QaFireballWallCheck()
+    {
+        // Враг стоит у стены, но не на пути снаряда: попадание должно быть именно в стену.
+        Rooms.Obstacles.Clear();
+        var target = Enemy.Spawn(EnemyKind.Guard, new Vector2(7.9f, 1.2f), 1f, 1f);
+        target.MaxHp = 99999f;
+        target.Hp = target.MaxHp;
+        Rooms.Enemies.Add(target);
+        yield return new WaitForSecondsRealtime(0.1f);
+
+        float hpBefore = target.Hp;
+        Projectile.Player(new Vector2(5.4f, -0.3f), Vector2.right, 20f, 14f, "proj_fire", Pal.Red,
+            1f, 0, 1.5f);
+        yield return QaWaitFor(() => target.Hp < hpBefore, 1.5f);
+        AuditCheck("fireball hits wall and damages enemy nearby", target.Hp < hpBefore);
+
+        Rooms.Enemies.Remove(target);
+        if (target != null) Destroy(target.gameObject);
     }
 
     private IEnumerator QaEnterBoss()
@@ -818,6 +851,39 @@ public class Game : MonoBehaviour
                 Rooms.KillAllEnemies();
             }
         }
+
+        UpdateYandexGameplay();
+    }
+
+    private void UpdateYandexGameplay()
+    {
+        bool active = State == GameState.Combat;
+        if (active == gameplayMarked) return;
+        gameplayMarked = active;
+        YandexSDK.SetGameplay(active);
+    }
+
+    private void OnApplicationFocus(bool focus)
+    {
+        OnBrowserFocus(focus);
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        OnBrowserFocus(!paused);
+    }
+
+    public void OnBrowserFocus(bool focused)
+    {
+        if (!focused)
+        {
+            CloudSave.Flush();
+            YandexSDK.SetGameplay(false);
+            Audio.SetMuted(true);
+            if (!adShowing && State == GameState.Combat) PauseGame();
+            return;
+        }
+        if (!adShowing) Audio.SetMuted(false);
     }
 
     public void ToMenu()
@@ -836,6 +902,7 @@ public class Game : MonoBehaviour
         UI.ShowMenu();
         UI.HideHud();
         Audio.Music("music_dungeon", 0.8f);
+        CloudSave.Flush();
     }
 
     public void StartRun()
@@ -1267,6 +1334,84 @@ public class Game : MonoBehaviour
         Time.timeScale = 1f;
         State = GameState.Combat;
         Audio.Play("ui_click", 0.5f);
+    }
+
+    public void ShowInterstitialThen(System.Action next)
+    {
+        if (next == null) return;
+        if (adShowing)
+        {
+            return;
+        }
+        if (!YandexSDK.Ready)
+        {
+            next();
+            return;
+        }
+        adShowing = true;
+        Audio.SetMuted(true);
+        Time.timeScale = 0f;
+        YandexSDK.ShowFullscreen(shown =>
+        {
+            adShowing = false;
+            Audio.SetMuted(false);
+            Time.timeScale = 1f;
+            next();
+        });
+    }
+
+    public void ToMenuWithAd()
+    {
+        ShowInterstitialThen(ToMenu);
+    }
+
+    public void RestartRunWithAd()
+    {
+        ShowInterstitialThen(RestartRun);
+    }
+
+    public void RequestRevive()
+    {
+        if (State != GameState.Dead || adShowing || !YandexSDK.RewardedAvailable) return;
+        adShowing = true;
+        Audio.SetMuted(true);
+        Time.timeScale = 0f;
+        YandexSDK.ShowRewarded(rewarded =>
+        {
+            adShowing = false;
+            Audio.SetMuted(false);
+            if (rewarded) ReviveFromAd();
+            else Time.timeScale = 0f;
+        });
+    }
+
+    private void ReviveFromAd()
+    {
+        if (State != GameState.Dead || Run == null || Player == null) return;
+        StopFlow();
+        Time.timeScale = 1f;
+        State = GameState.Intro;
+        UI.HideEnd();
+        UI.ShowHud();
+        Rooms.BuildRoom(Run.RoomIndex, false);
+        Player.RevivePosition(Rooms.PlayerSpawn);
+        Player.Stats.hp = Mathf.Max(1f, Player.Stats.maxHp * 0.5f);
+        Player.OnRoomStart();
+        Player.Invuln = 2f;
+        Player.SetControl(true);
+        UI.RefreshRoom();
+        UI.ShowBossBar(Run.IsBossRoom(Run.RoomIndex), Run.BossName);
+        UI.ShowBanner("ВТОРОЕ ДЫХАНИЕ", "Герой снова в строю", 1.4f, Pal.Gold);
+        Audio.Music("music_combat", 0.6f);
+        flow = StartCoroutine(ReviveRoutine());
+    }
+
+    private IEnumerator ReviveRoutine()
+    {
+        yield return WaitReal(0.8f);
+        if (State != GameState.Intro) yield break;
+        State = GameState.Combat;
+        Rooms.SpawnWave();
     }
 
     public void CompleteEndlessRun()

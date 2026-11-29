@@ -94,6 +94,8 @@ public class DungeonDef
     public float DamageScale;
     public float PerRoomHp;
     public float PerRoomDamage;
+    /// <summary>Масштаб урона снарядов и луж врагов; 1 — без изменений.</summary>
+    public float HazardDamageScale = 1f;
     public float DropChance;
     public int LootTier;
     public RoomDef[] Rooms;
@@ -294,26 +296,27 @@ public static partial class Data
             BossKind = EnemyKind.Lich,
             BossName = "ЛИЧ-ПЕРЕПЛЁТ",
             HpScale = 1.45f,
-            DamageScale = 1.28f,
-            PerRoomHp = 0.18f,
-            PerRoomDamage = 0.11f,
+            DamageScale = 1.16f,
+            PerRoomHp = 0.16f,
+            PerRoomDamage = 0.075f,
+            HazardDamageScale = Data.ThroneHazardDamageScale,
             DropChance = 0.85f,
             LootTier = 3,
-            Pool = new[] { EnemyKind.Wraith, EnemyKind.Executioner, EnemyKind.PlagueDoctor, EnemyKind.Hound,
+            Pool = new[] { EnemyKind.Wraith, EnemyKind.Executioner, EnemyKind.Hound,
                 EnemyKind.Guard, EnemyKind.Skeleton },
             Adds = new[] { EnemyKind.Wraith, EnemyKind.PlagueDoctor },
             Rooms = new[]
             {
-                new RoomDef(RoomType.Combat, "ПЕРЕДДВЕРЬ", "Пыль лежит толще, чем каменные плиты.", 2, "throne_gate"),
-                new RoomDef(RoomType.Combat, "ЗАЛ ПАЛАЧА", "Топор прислонён к стене. Он ещё тёплый.", 2, "throne_executioner"),
-                new RoomDef(RoomType.Elite, "КОРОЛЕВСКАЯ СТРАЖА", "Доспехи пусты, но всё ещё стоят на посту.", 2, "throne_royal"),
-                new RoomDef(RoomType.Combat, "ГАЛЕРЕЯ ПЛАЧА", "Портреты плачут чернилами.", 3, "throne_weeping"),
+                new RoomDef(RoomType.Combat, "ПЕРЕДДВЕРЬ", "Пыль лежит толще, чем каменные плиты.", 1, "throne_gate"),
+                new RoomDef(RoomType.Combat, "ЗАЛ ПАЛАЧА", "Топор прислонён к стене. Он ещё тёплый.", 1, "throne_executioner"),
+                new RoomDef(RoomType.Elite, "КОРОЛЕВСКАЯ СТРАЖА", "Доспехи пусты, но всё ещё стоят на посту.", 1, "throne_royal"),
+                new RoomDef(RoomType.Combat, "ГАЛЕРЕЯ ПЛАЧА", "Портреты плачут чернилами.", 2, "throne_weeping"),
                 new RoomDef(RoomType.Treasure, "КАЗНА ПУСТОГО КОРОЛЯ", "Золото здесь пахнет железом.", 0, "throne_treasure"),
-                new RoomDef(RoomType.Combat, "ЧУМНОЙ БЛОК", "В воздухе висит зелёная взвесь.", 3, "throne_plague"),
+                new RoomDef(RoomType.Combat, "ЧУМНОЙ БЛОК", "В воздухе висит зелёная взвесь.", 2, "throne_plague"),
                 new RoomDef(RoomType.Elite, "ЗЕРКАЛЬНЫЙ ЗАЛ", "В отражениях слишком много дверей.", 2, "throne_mirror"),
                 new RoomDef(RoomType.Rest, "СИНИЙ КОСТЁР", "Огонь здесь горит синим, но греет.", 0, "throne_rest"),
-                new RoomDef(RoomType.Combat, "ПРОКЛЯТЫЙ МОСТ", "Под мостом — только чернильная пустота.", 3, "throne_bridge"),
-                new RoomDef(RoomType.Combat, "ЗАЛ ПРИЗРАКОВ", "Они повторяют твои шаги.", 3, "throne_ghost"),
+                new RoomDef(RoomType.Combat, "ПРОКЛЯТЫЙ МОСТ", "Под мостом — только чернильная пустота.", 2, "throne_bridge"),
+                new RoomDef(RoomType.Combat, "ЗАЛ ПРИЗРАКОВ", "Они повторяют твои шаги.", 2, "throne_ghost"),
                 new RoomDef(RoomType.Elite, "ЗАЛ КОРОНАЦИИ", "Корона ждёт на подушке из страниц.", 2, "throne_vestibule"),
                 new RoomDef(RoomType.Boss, "ТРОН ПЕРЕПЛЁТА", "Лич-Переплёт уже открыл последнюю страницу.", 1, "throne_boss")
             }

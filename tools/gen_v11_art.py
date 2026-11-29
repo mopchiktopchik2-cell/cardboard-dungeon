@@ -263,8 +263,8 @@ def main():
     menu_frame().save(OUT / "ui_menu_frame.png")
     rune()
     divider().save(OUT / "ui_divider.png")
-    soft_dot("fx_ember", 32, (255, 166, 68, 235), 6, 5)
-    soft_dot("fx_mote", 24, (205, 215, 232, 180), 3, 4)
+    soft_dot("fx_ember", 48, (255, 166, 68, 255), 9, 6)
+    soft_dot("fx_mote", 32, (205, 215, 232, 220), 5, 5)
     print("v1.1 atmosphere art written to", OUT)
 
 

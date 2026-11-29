@@ -16,6 +16,7 @@ public class Enemy : MonoBehaviour
     public WorldBar Bar;
 
     private float radius = 0.34f;
+    private float hazardScale = 1f;
     private float attackCd;
     private float windup;
     private float windupTime;
@@ -76,6 +77,8 @@ public class Enemy : MonoBehaviour
     private void Build(EnemyKind kind, float hpScale, float damageScale, bool elite)
     {
         Def = Data.Enemy(kind);
+        hazardScale = Def.Boss ? 1f
+            : Game.I != null && Game.I.Run != null ? Game.I.Run.HazardDamageScale : 1f;
         Elite = elite && !Def.MiniBoss;
         MiniBoss = Def.MiniBoss;
         Boss = Def.Boss;
@@ -326,7 +329,7 @@ public class Enemy : MonoBehaviour
         Vector2 aim = ((Vector2)player.transform.position + Vector2.up * 0.5f -
                        ((Vector2)transform.position + Vector2.up * 0.8f)).normalized;
         Visual.Attack(aim, 1.1f);
-        Projectile.Enemy((Vector2)transform.position + Vector2.up * 0.8f, aim, Damage * 1.1f, 9f,
+        Projectile.Enemy((Vector2)transform.position + Vector2.up * 0.8f, aim, Damage * 1.1f * hazardScale, 9f,
             "proj_fire", 1.1f, 0.22f, 4.2f);
         Game.I.Audio.Play("sfx_fireball", 0.55f, 1.2f);
         casting = false;
@@ -401,7 +404,7 @@ public class Enemy : MonoBehaviour
         Vector2 baseDir = ((Vector2)player.transform.position + Vector2.up * 0.55f - origin).normalized;
         for (int i = -1; i <= 1; i++)
         {
-            Projectile.Enemy(origin, Rotate(baseDir, i * 9f), Damage * 0.72f, 10.5f,
+            Projectile.Enemy(origin, Rotate(baseDir, i * 9f), Damage * 0.72f * hazardScale, 10.5f,
                 "proj_arrow", 1.0f, 0.2f, 5f);
         }
         Visual.Attack(baseDir, 0.95f);
@@ -535,6 +538,14 @@ public class Enemy : MonoBehaviour
     {
         casting = true;
         Visual.Walking = false;
+        Vector2 p = Game.I.Rooms.RandomArenaPoint(1.8f);
+        if (Vector2.Distance(p, Game.I.Player.transform.position) < 2.4f)
+        {
+            p = Game.I.Rooms.RandomArenaPoint(2.2f);
+        }
+        Color soul = new Color(0.55f, 0.88f, 1f);
+        Game.I.Fx.TelegraphedCircle(p, 1.2f, 0.8f, soul, "fx_telegraph_soul", true);
+        Game.I.Fx.Line(transform.position, p, soul, 0.1f, 0.8f);
         Visual.SetVisible(false);
         Game.I.Fx.Burst("fx_soul", transform.position, 6, 1.2f, 0.35f, 0.3f,
             new Color(0.45f, 0.85f, 1f, 0.8f), 1600);
@@ -545,10 +556,11 @@ public class Enemy : MonoBehaviour
             casting = false;
             yield break;
         }
-        Vector2 p = Game.I.Rooms.RandomArenaPoint(1.8f);
-        if (Vector2.Distance(p, Game.I.Player.transform.position) < 2.4f)
+        yield return new WaitForSeconds(0.58f);
+        if (!CanAct() || Game.I == null || Game.I.State != GameState.Combat)
         {
-            p = Game.I.Rooms.RandomArenaPoint(2.2f);
+            casting = false;
+            yield break;
         }
         transform.position = p;
         Visual.SetVisible(true);
@@ -558,7 +570,7 @@ public class Enemy : MonoBehaviour
         Vector2 baseDir = ((Vector2)Game.I.Player.transform.position + Vector2.up * 0.55f - origin).normalized;
         for (int i = -1; i <= 1; i++)
         {
-            Projectile.Enemy(origin, Rotate(baseDir, i * 13f), Damage * 0.62f, 7.8f,
+            Projectile.Enemy(origin, Rotate(baseDir, i * 13f), Damage * 0.62f * hazardScale, 7.8f,
                 "proj_soul", 1.05f, 0.2f, 5f);
         }
         Visual.Attack(baseDir, 1f);
@@ -592,7 +604,7 @@ public class Enemy : MonoBehaviour
         }
         Vector2 origin = (Vector2)transform.position + Vector2.up * 0.7f;
         Vector2 aim = ((Vector2)player.transform.position + Vector2.up * 0.55f - origin).normalized;
-        Projectile.Enemy(origin, aim, Damage * 0.65f, 9.5f, "proj_ice", 1.05f, 0.22f, 4.5f,
+        Projectile.Enemy(origin, aim, Damage * 0.65f * hazardScale, 9.5f, "proj_ice", 1.05f, 0.22f, 4.5f,
             false, true);
         Visual.Attack(aim, 0.8f);
         Game.I.Audio.Play("sfx_cast", 0.45f, 1.25f);
@@ -643,17 +655,18 @@ public class Enemy : MonoBehaviour
         casting = true;
         Visual.Walking = false;
         Vector2 target = player.transform.position;
-        Visual.Windup(0.55f);
-        Visual.Flash(new Color(0.65f, 1f, 0.5f), 0.22f);
-        Game.I.Fx.TelegraphedCircle(target, 1.9f, 0.55f, new Color(0.55f, 0.95f, 0.4f));
+        Visual.Windup(0.85f);
+        Visual.Flash(new Color(1f, 0.86f, 0.36f), 0.3f);
+        Game.I.Fx.TelegraphedCircle(target, 1.9f, 0.85f,
+            new Color(1f, 0.86f, 0.36f), "fx_telegraph_poison", true);
         Game.I.Audio.Play("sfx_cast", 0.5f, 0.8f);
-        yield return new WaitForSeconds(0.55f);
+        yield return new WaitForSeconds(0.85f);
         if (!CanAct() || !HasLineOfSight(player))
         {
             casting = false;
             yield break;
         }
-        Hazard.Poison(target, 1.9f, Damage * 0.55f, 5f, false);
+        Hazard.Poison(target, 1.9f, Damage * 0.55f * hazardScale, 5f, false);
         Game.I.Fx.Explosion(target, 1.9f, new Color(0.5f, 0.85f, 0.35f));
         Game.I.Audio.Play("sfx_poison", 0.65f);
         casting = false;
@@ -1277,8 +1290,9 @@ public class Enemy : MonoBehaviour
             Vector2 p = (Vector2)player.transform.position +
                         Random.insideUnitCircle * (phase2 ? 3.4f : 2.8f);
             p = Game.I.Rooms.Clamp(p, 0.7f);
-            Game.I.Fx.TelegraphedCircle(p, 1.5f, 0.85f, new Color(0.55f, 0.95f, 0.4f, 0.8f));
-            StartCoroutine(PlaguePoolAt(p, 0.85f, Damage * 0.75f));
+            Game.I.Fx.TelegraphedCircle(p, 1.5f, 1.05f,
+                new Color(1f, 0.86f, 0.36f), "fx_telegraph_poison", true);
+            StartCoroutine(PlaguePoolAt(p, 1.05f, Damage * 0.75f));
         }
         Game.I.Audio.Play("sfx_poison", 0.7f, 0.9f);
         yield return new WaitForSeconds(0.3f);
@@ -1436,7 +1450,7 @@ public class Enemy : MonoBehaviour
         if (!CanAct() || !HasLineOfSight(player)) return;
         Vector2 origin = (Vector2)transform.position + Vector2.up * 0.8f;
         Vector2 d = ((Vector2)player.transform.position + Vector2.up * 0.55f - origin).normalized;
-        Projectile.Enemy(origin, d, Damage, speed, sprite, scale, 0.2f, 5f, poison);
+        Projectile.Enemy(origin, d, Damage * hazardScale, speed, sprite, scale, 0.2f, 5f, poison);
         Game.I.Audio.Play(sprite == "proj_arrow" ? "sfx_shoot" : "sfx_cast", 0.5f, 0.85f);
     }
 
@@ -1602,7 +1616,7 @@ public class Enemy : MonoBehaviour
 
         if (Def.Kind == EnemyKind.Spider)
         {
-            Hazard.Poison(transform.position, 1.35f, 4f, 7f, false);
+            Hazard.Poison(transform.position, 1.35f, 4f * hazardScale, 7f, false);
         }
         if (Game.I.Player.Stats.killBombs)
         {

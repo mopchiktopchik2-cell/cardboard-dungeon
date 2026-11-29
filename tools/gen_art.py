@@ -136,8 +136,95 @@ class Pic:
         if sticker:
             self.sticker(border, thickness)
         im = self.im.resize((self.w, self.h), Image.LANCZOS)
+        im = realism_pass(im, name)
         im.save(OUT / (name + ".png"))
         return im
+
+
+def realism_pass(im, name, strength=1.0):
+    """Минеральная фактура и запечённый свет без внешних файлов и без правки альфы."""
+    arr = np.asarray(im).astype(np.float32)
+    h, w = arr.shape[:2]
+    if h < 2 or w < 2:
+        return im
+    alpha = arr[..., 3] / 255.0
+    tile = name.startswith(("floor", "wall"))
+    soft = name.startswith(("fx_", "proj_"))
+    seed = 20261128 + sum(ord(c) * (i + 1) for i, c in enumerate(name))
+    rng = np.random.default_rng(seed)
+    fine = rng.normal(0.0, 1.0, (h, w)).astype(np.float32)
+    coarse_img = Image.fromarray(np.clip(128 + fine * 42, 0, 255).astype(np.uint8), "L")
+    coarse_img = coarse_img.filter(ImageFilter.GaussianBlur(max(3.0, min(w, h) / 7.0)))
+    coarse = (np.asarray(coarse_img, dtype=np.float32) - 128.0) / 42.0
+    tex = fine * 30.0 + coarse * 110.0
+    lum = arr[..., :3].mean(axis=2)
+    dark = np.clip((132.0 - lum) / 132.0, 0.0, 1.0)
+    dark_img = Image.fromarray((dark * 255).astype(np.uint8), "L").filter(
+        ImageFilter.GaussianBlur(max(2.0, min(w, h) / 64.0)))
+    crevice = np.asarray(dark_img, dtype=np.float32) / 255.0
+    yy, xx = np.mgrid[0:h, 0:w]
+
+    factor = np.ones((h, w), dtype=np.float32)
+    warm = np.zeros((h, w), dtype=np.float32)
+    rim_add = np.zeros((h, w), dtype=np.float32)
+    fleck = np.zeros((h, w), dtype=np.float32)
+    if tile:
+        factor += (tex / 255.0) * 4.30 * strength - crevice * 1.20 * strength
+        factor = np.clip(factor, 0.35, 2.20)
+        fleck = np.clip((tex / 255.0 - 0.10) * 3.60, 0.0, 1.20) * strength
+    else:
+        alpha_img = Image.fromarray(np.clip(alpha * 255, 0, 255).astype(np.uint8), "L")
+        blur_r = max(1.5, min(w, h) / 48.0)
+        height = np.asarray(alpha_img.filter(ImageFilter.GaussianBlur(blur_r)), dtype=np.float32) / 255.0
+        gx = np.zeros_like(height)
+        gy = np.zeros_like(height)
+        gx[:, :-1] = height[:, :-1] - height[:, 1:]
+        gy[:-1, :] = height[:-1, :] - height[1:, :]
+        directional = np.clip(gx * 0.65 + gy * 0.35, -0.5, 0.5)
+        light = directional
+        rim = np.clip(directional, 0.0, 0.5)
+        inner = np.clip(height - alpha, 0.0, 0.6)
+        vertical = np.clip(0.5 - yy / h, -0.5, 0.5)
+        studio = 0.70 * (1.0 - xx / max(1, w - 1)) + 0.50 * (1.0 - yy / max(1, h - 1)) - 0.60
+        ground = np.clip((yy / h - 0.72) / 0.28, 0.0, 1.0) * 0.55
+        if soft:
+            factor += light * 1.10 * strength + (tex / 255.0) * 1.70 * strength - ground * 0.60 * strength
+            factor = np.clip(factor, 0.55, 1.80)
+        else:
+            factor += (light * 4.80 + vertical * 0.70 + studio * 1.70 - ground * 1.15
+                       + (tex / 255.0) * 3.20 - inner * 3.60) * strength
+            factor = np.clip(factor, 0.30, 2.60)
+            warm = np.clip(light, 0.0, 0.5) * 2.80 * strength
+            rim_add = np.clip(rim * 6.00, 0.0, 1.0) * strength
+    rgb = arr[..., :3] * factor[..., None]
+    if not tile and not soft:
+        rgb += warm[..., None] * np.array([52.0, 40.0, 22.0], dtype=np.float32)
+        rgb += rim_add[..., None] * np.array([90.0, 78.0, 58.0], dtype=np.float32)
+    elif tile:
+        rgb += fleck[..., None] * np.array([52.0, 46.0, 34.0], dtype=np.float32)
+    gray = rgb.mean(axis=2, keepdims=True)
+    rgb = gray + (rgb - gray) * 0.78
+    arr[..., :3] = np.clip(rgb, 0.0, 255.0)
+    return Image.fromarray(arr.astype(np.uint8), "RGBA")
+
+
+def service_masks():
+    """Служебные маски мягкого света и AO, без внешних источников."""
+    size = 256
+    yy, xx = np.mgrid[0:size, 0:size]
+    cx = cy = (size - 1) / 2.0
+    d = np.sqrt(((xx - cx) / (size / 2.0)) ** 2 + ((yy - cy) / (size / 2.0)) ** 2)
+    light = np.clip(1.0 - d, 0.0, 1.0) ** 2
+    rgba = np.zeros((size, size, 4), dtype=np.uint8)
+    rgba[..., :3] = (255, 238, 205)
+    rgba[..., 3] = (light * 255).astype(np.uint8)
+    Image.fromarray(rgba, "RGBA").save(OUT / "fx_light_soft.png")
+    ao = np.clip((d - 0.55) / 0.45, 0.0, 1.0) ** 1.5
+    rgba = np.zeros((size, size, 4), dtype=np.uint8)
+    rgba[..., :3] = (20, 14, 18)
+    rgba[..., 3] = (ao * 225).astype(np.uint8)
+    Image.fromarray(rgba, "RGBA").save(OUT / "fx_ao.png")
+    print("wrote service masks fx_light_soft, fx_ao", size, size)
 
 
 def rnd():
@@ -198,7 +285,7 @@ def prop(name, w, h, draw):
     p = Pic(w, h, 2)
     draw(p)
     p.fibers(12)
-    p.save(name, sticker=True, border=2, thickness=3, grain=4.0)
+    p.save(name, sticker=True, border=3, thickness=4, grain=4.0)
 
 
 def draw_rock(p):
@@ -296,8 +383,10 @@ def draw_bolt(name, color, size=(32, 48), glow=True):
     w, h = size
     if glow:
         p.glow(w / 2, h / 2, w * .5, color, 120, 8)
-    p.ell(w * .18, h * .18, w * .82, h * .82, color, (255, 255, 255, 220), 1.5)
-    p.ell(w * .38, h * .3, w * .62, h * .55, (255, 255, 255, 220), None)
+    p.ell(w * .14, h * .14, w * .86, h * .86, (26, 20, 32, 220), None, 3)
+    p.ell(w * .18, h * .18, w * .82, h * .82, color, (255, 255, 255, 235), 2)
+    p.ell(w * .38, h * .3, w * .62, h * .55, (255, 255, 255, 235), None)
+    p.line([(w * .34, h * .28), (w * .46, h * .24)], (242, 227, 198, 200), 1)
     p.save(name, grain=2.0)
 
 
@@ -466,7 +555,7 @@ def white():
 
 def shadow():
     p = Pic(128, 64, 2)
-    p.ell(8, 20, 120, 56, (0, 0, 0, 90), None)
+    p.ell(8, 20, 120, 56, (0, 0, 0, 110), None)
     p.im = p.im.filter(ImageFilter.GaussianBlur(6))
     p.save("fx_shadow", grain=0)
 
@@ -537,9 +626,19 @@ def oline(p, pts, color, width, outline=INK, ow=2.5):
     p.line(pts, color, width)
 
 
-def actor(name, w, h, draw, border=3, thickness=4):
+ACTOR_RIMS = {
+    "imp": [(38, 96), (60, 88), (112, 92), (132, 108)],
+    "skeleton": [(74, 116), (100, 104), (132, 106), (150, 128)],
+    "guard": [(72, 112), (108, 96), (150, 100), (180, 122)],
+    "spider": [(40, 78), (84, 62), (140, 64), (178, 88)],
+}
+
+
+def actor(name, w, h, draw, border=4, thickness=5):
     p = Pic(w, h + 20, 2)
     draw(p)
+    if name in ACTOR_RIMS:
+        p.line(ACTOR_RIMS[name], (242, 227, 198, 115), 2)
     p.fibers(18)
     p.save(name, sticker=True, border=border, thickness=thickness, grain=4.5)
 
@@ -1122,8 +1221,8 @@ def contact_sheet():
 
 def main():
     random.seed(20261022)
-    floor_tile("floor")
-    floor_tile("floor_boss", base=(88, 62, 50), line=(66, 44, 38), boss=True)
+    floor_tile("floor", base=(100, 74, 50), line=(84, 61, 41))
+    floor_tile("floor_boss", base=(78, 54, 44), line=(66, 44, 38), boss=True)
     wall("wall_h", 256, 96)
     wall("wall_v", 96, 256, True)
     prop("prop_rock", 96, 80, draw_rock)
@@ -1164,6 +1263,7 @@ def main():
     shadow()
     reticle()
     glow_sprite()
+    service_masks()
     bars()
     table_bg()
     actors()

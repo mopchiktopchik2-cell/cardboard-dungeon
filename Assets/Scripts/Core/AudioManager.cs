@@ -57,6 +57,16 @@ public class AudioManager : MonoBehaviour
         SetVolumes(Master, MusicVolume, SfxVolume);
     }
 
+    /// <summary>Глушит звук на время рекламы и при потере фокуса вкладки.</summary>
+    public void SetMuted(bool muted)
+    {
+        AudioListener.pause = muted;
+        if (!muted && music != null)
+        {
+            music.volume = 0.42f * Master * MusicVolume;
+        }
+    }
+
     public void Play(string name, float volume = 1f, float pitch = 1f, float pitchJitter = 0.04f)
     {
         if (!clips.TryGetValue(name, out var clip) || clip == null) return;

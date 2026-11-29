@@ -140,6 +140,7 @@ public static partial class Data
     public const float LifestealPerPerk = 0.03f;
     public const float LifestealCap = 0.12f;
     public const float RoomTransitionHeal = 0.20f;
+    public const float ThroneHazardDamageScale = 0.7f;
     public const float KnightShieldPercent = 0.30f;
     public const float ShieldDuration = 5f;
     public const float KnightShieldCooldown = 10f;

@@ -133,8 +133,81 @@ def add_speckles(pen, x, y, w, h, color, count=30, rmin=0.6, rmax=2.0, seed=0):
         pen.circle(px, py, r, color, color, 1)
 
 
-def finish(im, name, w, h, grain=2.2, scale=SS):
+def realism_pass(im, name, strength=1.0):
+    """Процедурная минеральная фактура, запечённый свет и мягкое AO.
+
+    Не использует внешние файлы, детерминирована по имени спрайта и не меняет альфу.
+    Тайлы получают только фактуру и затенение швов, чтобы сохранить Repeat.
+    """
+    arr = np.asarray(im).astype(np.float32)
+    h, w = arr.shape[:2]
+    if h < 2 or w < 2:
+        return im
+    alpha = arr[..., 3] / 255.0
+    tile = name.startswith(("floor", "wall"))
+    soft = name.startswith(("fx_", "proj_"))
+    seed = 20261128 + sum(ord(c) * (i + 1) for i, c in enumerate(name))
+    rng = np.random.default_rng(seed)
+    fine = rng.normal(0.0, 1.0, (h, w)).astype(np.float32)
+    coarse_img = Image.fromarray(np.clip(128 + fine * 42, 0, 255).astype(np.uint8), "L")
+    coarse_img = coarse_img.filter(ImageFilter.GaussianBlur(max(3.0, min(w, h) / 7.0)))
+    coarse = (np.asarray(coarse_img, dtype=np.float32) - 128.0) / 42.0
+    tex = fine * 30.0 + coarse * 110.0
+    lum = arr[..., :3].mean(axis=2)
+    dark = np.clip((132.0 - lum) / 132.0, 0.0, 1.0)
+    dark_img = Image.fromarray((dark * 255).astype(np.uint8), "L").filter(
+        ImageFilter.GaussianBlur(max(2.0, min(w, h) / 64.0)))
+    crevice = np.asarray(dark_img, dtype=np.float32) / 255.0
+    yy, xx = np.mgrid[0:h, 0:w]
+
+    factor = np.ones((h, w), dtype=np.float32)
+    warm = np.zeros((h, w), dtype=np.float32)
+    rim_add = np.zeros((h, w), dtype=np.float32)
+    fleck = np.zeros((h, w), dtype=np.float32)
+    if tile:
+        factor += (tex / 255.0) * 4.30 * strength - crevice * 1.20 * strength
+        factor = np.clip(factor, 0.35, 2.20)
+        fleck = np.clip((tex / 255.0 - 0.10) * 3.60, 0.0, 1.20) * strength
+    else:
+        alpha_img = Image.fromarray(np.clip(alpha * 255, 0, 255).astype(np.uint8), "L")
+        blur_r = max(1.5, min(w, h) / 48.0)
+        height = np.asarray(alpha_img.filter(ImageFilter.GaussianBlur(blur_r)), dtype=np.float32) / 255.0
+        gx = np.zeros_like(height)
+        gy = np.zeros_like(height)
+        gx[:, :-1] = height[:, :-1] - height[:, 1:]
+        gy[:-1, :] = height[:-1, :] - height[1:, :]
+        directional = np.clip(gx * 0.65 + gy * 0.35, -0.5, 0.5)
+        light = directional
+        rim = np.clip(directional, 0.0, 0.5)
+        inner = np.clip(height - alpha, 0.0, 0.6)
+        vertical = np.clip(0.5 - yy / h, -0.5, 0.5)
+        studio = 0.70 * (1.0 - xx / max(1, w - 1)) + 0.50 * (1.0 - yy / max(1, h - 1)) - 0.60
+        ground = np.clip((yy / h - 0.72) / 0.28, 0.0, 1.0) * 0.55
+        if soft:
+            factor += light * 1.10 * strength + (tex / 255.0) * 1.70 * strength - ground * 0.60 * strength
+            factor = np.clip(factor, 0.55, 1.80)
+        else:
+            factor += (light * 4.80 + vertical * 0.70 + studio * 1.70 - ground * 1.15
+                       + (tex / 255.0) * 3.20 - inner * 3.60) * strength
+            factor = np.clip(factor, 0.30, 2.60)
+            warm = np.clip(light, 0.0, 0.5) * 2.80 * strength
+            rim_add = np.clip(rim * 6.00, 0.0, 1.0) * strength
+    rgb = arr[..., :3] * factor[..., None]
+    if not tile and not soft:
+        rgb += warm[..., None] * np.array([52.0, 40.0, 22.0], dtype=np.float32)
+        rgb += rim_add[..., None] * np.array([90.0, 78.0, 58.0], dtype=np.float32)
+    elif tile:
+        rgb += fleck[..., None] * np.array([52.0, 46.0, 34.0], dtype=np.float32)
+    gray = rgb.mean(axis=2, keepdims=True)
+    rgb = gray + (rgb - gray) * 0.78
+    arr[..., :3] = np.clip(rgb, 0.0, 255.0)
+    return Image.fromarray(arr.astype(np.uint8), "RGBA")
+
+
+def finish(im, name, w, h, grain=2.2, scale=SS, realism=True):
     im = im.resize((int(w), int(h)), Image.LANCZOS)
+    if realism:
+        im = realism_pass(im, name)
     if grain > 0:
         arr = np.array(im).astype(np.float32)
         mask = arr[..., 3] > 0

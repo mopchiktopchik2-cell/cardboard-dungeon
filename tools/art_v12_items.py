@@ -11,12 +11,15 @@ from art_v12_common import (SS, INK, INK_SOFT, BONE, BONE_D, PALE, GOLD, GOLD_L,
                             canvas, Pen, add_glow, finish, shade, bone_piece)
 
 
-def _icon(name, fn, glow=None, size=128):
+def _icon(name, fn, glow=None, size=128, rim=False):
     im = canvas(size, size)
     if glow:
         add_glow(im, size * 0.5, size * 0.5, size * 0.38, glow)
     p = Pen(im)
     fn(p, size)
+    if rim:
+        p.arc([10, 10, size - 10, size - 10], 195, 305, (242, 227, 198, 95), 2.5)
+        p.line([(20, 26), (34, 20)], (242, 227, 198, 120), 2, outline=None, caps=False)
     finish(im, name, size, size, grain=2.0)
 
 
@@ -184,17 +187,17 @@ def eq_crown_of_ashes(p, s):
 
 
 def eq_icons():
-    _icon("eq_rusty_blade", eq_rusty_blade)
-    _icon("eq_grave_cleaver", eq_grave_cleaver)
-    _icon("eq_widow_fang", eq_widow_fang)
-    _icon("eq_kingsbane", eq_kingsbane)
-    _icon("eq_patched_cloak", eq_patched_cloak)
-    _icon("eq_web_carapace", eq_web_carapace)
-    _icon("eq_royal_shroud", eq_royal_shroud)
-    _icon("eq_bone_charm", eq_bone_charm)
-    _icon("eq_ember_eye", eq_ember_eye)
-    _icon("eq_spider_heart", eq_spider_heart)
-    _icon("eq_lich_seal", eq_lich_seal)
+    _icon("eq_rusty_blade", eq_rusty_blade, rim=True)
+    _icon("eq_grave_cleaver", eq_grave_cleaver, rim=True)
+    _icon("eq_widow_fang", eq_widow_fang, rim=True)
+    _icon("eq_kingsbane", eq_kingsbane, rim=True)
+    _icon("eq_patched_cloak", eq_patched_cloak, rim=True)
+    _icon("eq_web_carapace", eq_web_carapace, rim=True)
+    _icon("eq_royal_shroud", eq_royal_shroud, rim=True)
+    _icon("eq_bone_charm", eq_bone_charm, rim=True)
+    _icon("eq_ember_eye", eq_ember_eye, rim=True)
+    _icon("eq_spider_heart", eq_spider_heart, rim=True)
+    _icon("eq_lich_seal", eq_lich_seal, rim=True)
     _icon("eq_crown_of_ashes", eq_crown_of_ashes)
 
 

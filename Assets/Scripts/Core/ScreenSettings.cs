@@ -6,15 +6,26 @@ public static class ScreenSettings
     private const string ResolutionKey = "screen_resolution";
     private const string FullscreenKey = "screen_fullscreen";
     private const string FpsKey = "screen_fps";
+    private const string VignetteKey = "screen_vignette";
 
     public static readonly Vector2Int[] Resolutions =
     {
         new Vector2Int(1280, 720),
         new Vector2Int(1600, 900),
-        new Vector2Int(1920, 1080)
+        new Vector2Int(1920, 1080),
+        new Vector2Int(2560, 1440)
     };
 
     public static readonly string[] FpsNames = { "30 FPS", "60 FPS", "120 FPS", "ВЕРТ. СИНХР." };
+
+    public static readonly string[] VignetteNames =
+    {
+        "ВИНЬЕТКА: ВЫКЛ", "ВИНЬЕТКА: МЯГКАЯ", "ВИНЬЕТКА: ПОЛНАЯ"
+    };
+
+    /// <summary>В браузере и на телефоне разрешение/окно задаёт платформа.</summary>
+    public static bool SupportsDisplaySettings =>
+        !Application.isMobilePlatform && Application.platform != RuntimePlatform.WebGLPlayer;
 
     public static int ResolutionIndex
     {
@@ -31,8 +42,18 @@ public static class ScreenSettings
         get { return Mathf.Clamp(PlayerPrefs.GetInt(FpsKey, 1), 0, FpsNames.Length - 1); }
     }
 
+    public static int VignetteMode
+    {
+        get { return Mathf.Clamp(PlayerPrefs.GetInt(VignetteKey, 2), 0, VignetteNames.Length - 1); }
+    }
+
     public static void ApplySaved()
     {
+        if (!SupportsDisplaySettings)
+        {
+            ApplyFps(FpsMode);
+            return;
+        }
         int index = ResolutionIndex;
         FullScreenMode mode = Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
         Screen.SetResolution(Resolutions[index].x, Resolutions[index].y, mode);
@@ -44,6 +65,7 @@ public static class ScreenSettings
         index = Mathf.Clamp(index, 0, Resolutions.Length - 1);
         PlayerPrefs.SetInt(ResolutionKey, index);
         PlayerPrefs.Save();
+        if (!SupportsDisplaySettings) return;
         FullScreenMode mode = Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
         Screen.SetResolution(Resolutions[index].x, Resolutions[index].y, mode);
     }
@@ -52,6 +74,7 @@ public static class ScreenSettings
     {
         PlayerPrefs.SetInt(FullscreenKey, fullscreen ? 1 : 0);
         PlayerPrefs.Save();
+        if (!SupportsDisplaySettings) return;
         Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
     }
 
@@ -61,6 +84,13 @@ public static class ScreenSettings
         PlayerPrefs.SetInt(FpsKey, mode);
         PlayerPrefs.Save();
         ApplyFps(mode);
+    }
+
+    public static void SetVignette(int mode)
+    {
+        mode = Mathf.Clamp(mode, 0, VignetteNames.Length - 1);
+        PlayerPrefs.SetInt(VignetteKey, mode);
+        PlayerPrefs.Save();
     }
 
     public static void ApplyFps(int mode)

@@ -95,6 +95,7 @@ def swordsman(p, w, h):
     # stitches
     for i in range(3):
         p.line([(101 + i * 4, 174), (104 + i * 4, 186)], (37, 47, 60, 220), 2, outline=None, caps=False)
+    p.line([(78, 152), (86, 244), (80, 304)], (242, 227, 198, 110), 2, outline=None, caps=False)
 
 
 def ranger(p, w, h):
@@ -155,6 +156,7 @@ def ranger(p, w, h):
     # dagger at belt
     p.poly([(90, 236), (105, 246), (98, 260), (88, 249)], STEEL, INK, 2)
     p.line([(92, 242), (84, 252)], (82, 55, 35, 255), 4, outline=INK)
+    p.line([(78, 102), (98, 80), (146, 76)], (242, 227, 198, 110), 2, outline=None, caps=False)
 
 
 def wraith(p, w, h):
@@ -202,6 +204,7 @@ def wraith(p, w, h):
     # floating soul embers
     for x, y, r in ((87, 278, 3), (174, 288, 2), (202, 142, 2), (57, 112, 2)):
         p.circle(x, y, r, (132, 238, 231, 190), None, 0)
+    p.line([(92, 64), (132, 48), (176, 66)], (242, 227, 198, 105), 2, outline=None, caps=False)
 
 
 def executioner(p, w, h):
@@ -317,6 +320,7 @@ def plague_doctor(p, w, h):
     p.line([(123, 110), (132, 115)], (92, 78, 61, 220), 2, outline=None, caps=False)
     p.line([(171, 92), (181, 91)], (241, 226, 196, 255), 3, outline=None, caps=False)
     p.line([(111, 116), (130, 126)], (148, 128, 102, 220), 2, outline=None, caps=False)
+    p.line([(94, 100), (126, 68), (166, 84)], (242, 227, 198, 105), 2, outline=None, caps=False)
 
 
 def hound(p, w, h):
@@ -472,6 +476,7 @@ def spider_queen(p, w, h):
     # abdomen
     p.ellipse([92, 155, 232, 303], (48, 28, 49, 255), INK, 5)
     p.ellipse([105, 166, 220, 289], (81, 45, 77, 255), INK_SOFT, 2)
+    p.line([(108, 178), (162, 168), (214, 184)], (242, 227, 198, 110), 2, outline=None, caps=False)
     p.poly([(151, 188), (174, 219), (152, 252), (130, 219)], (142, 30, 40, 255), INK, 3)
     for i in range(4):
         p.arc([112, 170 + i * 22, 214, 218 + i * 22], 196, 344, (51, 30, 52, 180), 3)

@@ -111,6 +111,7 @@ public class UIRoot : MonoBehaviour
     private Text settingsFullscreenText;
     private Text settingsResolutionText;
     private Text settingsFpsText;
+    private Text settingsVignetteText;
     private Text settingsResetText;
     private Slider masterSlider;
     private Slider musicSlider;
@@ -125,6 +126,8 @@ public class UIRoot : MonoBehaviour
     private Image bossFill;
     private Image dashIcon;
     private Image dashCooldown;
+    private RectTransform skillBarRoot;
+    private RectTransform dashRoot;
     private Image flashImage;
     private Image fadeImage;
     private Image wipeImage;
@@ -135,11 +138,23 @@ public class UIRoot : MonoBehaviour
     private Image bannerBg;
     private Image grainImage;
     private Image lowHpImage;
+    private Image vignetteFull;
+    private Image vignetteSoft;
+    private bool dashHintShown;
+    private static bool dashHintUsed;
     private RectTransform skipRoot;
     private Text skipText;
     private Button nextDungeonButton;
     private Button endRestartButton;
     private Button endMenuButton;
+    private Button reviveButton;
+    private MobileControls mobileControls;
+    private CanvasScaler canvasScaler;
+    private RectTransform joystickArea;
+    private RectTransform pauseButtonRect;
+    private CanvasGroup joystickGroup;
+    private int lastScreenWidth;
+    private int lastScreenHeight;
 
     private SlotView[] slots;
     private Coroutine bannerRoutine;
@@ -181,6 +196,10 @@ public class UIRoot : MonoBehaviour
         scaler.referenceResolution = new Vector2(1600f, 900f);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
         scaler.matchWidthOrHeight = 0.5f;
+        canvasScaler = scaler;
+        lastScreenWidth = Screen.width;
+        lastScreenHeight = Screen.height;
+        AdaptCanvas();
         go.AddComponent<GraphicRaycaster>();
 
         if (FindObjectOfType<EventSystem>() == null)
@@ -190,6 +209,17 @@ public class UIRoot : MonoBehaviour
             es.AddComponent<EventSystem>();
             es.AddComponent<StandaloneInputModule>();
         }
+    }
+
+    private void AdaptCanvas()
+    {
+        if (canvasScaler == null) return;
+        lastScreenWidth = Screen.width;
+        lastScreenHeight = Screen.height;
+        float aspect = Screen.width / (float)Mathf.Max(1, Screen.height);
+        // Держим минимум 1600x900 виртуальных пикселей: на широком экране
+        // расширяем ширину, на узком — высоту. Так HUD не обрезается.
+        canvasScaler.matchWidthOrHeight = aspect >= 16f / 9f ? 1f : 0f;
     }
 
     private RectTransform MakeRect(string name, Transform parent, Vector2 aMin, Vector2 aMax, Vector2 pivot,
@@ -397,7 +427,7 @@ public class UIRoot : MonoBehaviour
             TextAnchor.MiddleLeft, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(0f, 0.5f), new Vector2(-244f, 104f), new Vector2(260f, 18f), art.Sans, true);
         summaryHeader.fontStyle = FontStyle.Bold;
-        TextAt(summary.rectTransform, "v1.6.2", 12, new Color(0.6f, 0.54f, 0.45f),
+        TextAt(summary.rectTransform, "v1.7.0", 12, new Color(0.6f, 0.54f, 0.45f),
             TextAnchor.MiddleRight, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(1f, 0.5f), new Vector2(244f, 104f), new Vector2(80f, 18f), art.Sans, true);
 
@@ -495,7 +525,7 @@ public class UIRoot : MonoBehaviour
             new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(1120f, 38f), true);
         controlsBg.raycastTarget = false;
 
-        TextAt(menuRoot, "WASD / стрелки — движение   ·   автоатака   ·   1–5 — навыки   ·   SPACE — рывок   ·   ESC — пауза",
+        TextAt(menuRoot, "WASD / стрелки — движение   ·   автоатака   ·   1–5 — навыки   ·   SPACE — рывок (неуязвимость)   ·   ESC — пауза",
             18, new Color(0.8f, 0.74f, 0.64f, 0.95f), TextAnchor.MiddleCenter,
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 33f),
             new Vector2(1120f, 28f), art.Sans, true);
@@ -895,7 +925,7 @@ public class UIRoot : MonoBehaviour
             "<color=#E8C16D>WASD / стрелки</color> — движение. Атака происходит сама.\n" +
             "Маг бьёт снарядами, мечник — широким размахом, рейнджер — быстрыми стрелами.\n\n" +
             "<color=#E8C16D>1 2 3 4 5</color> — активные навыки. Перезарядка видна на слотах.\n\n" +
-            "<color=#E8C16D>SPACE</color> — рывок. Короткая неуязвимость.\n\n" +
+            "<color=#E8C16D>SPACE</color> — РЫВОК. КОРОТКАЯ НЕУЯЗВИМОСТЬ.\n\n" +
             "<color=#E8C16D>ESC</color> — пауза, настройки громкости и выход в меню.\n\n" +
             "В главном меню выбери раздел: «Герои» — класс, «Подземелья» — забег по сюжету, " +
             "«Разлом» — бесконечный режим с отдельным выбором класса. У каждого подземелья свой декор, " +
@@ -927,6 +957,13 @@ public class UIRoot : MonoBehaviour
     public bool MenuOverlayOpen => HelpOpen || EquipmentOpen || SettingsOpen;
     public bool RestScreenOpen => restMode;
     public bool SkillScreenOpen => skillMode;
+
+    public void RefreshProgressUI()
+    {
+        RefreshMenuSelection();
+        RefreshSkills();
+        RefreshCoins();
+    }
 
     public void ShowMenu()
     {
@@ -976,6 +1013,7 @@ public class UIRoot : MonoBehaviour
     {
         hudGroup = NewGroup("HUD");
         hudGroup.blocksRaycasts = false;
+        hudGroup.gameObject.AddComponent<SafeAreaFitter>();
         var root = hudGroup.GetComponent<RectTransform>();
 
         var hpPanel = Img(root, art.UI("ui_panel_dark", new Vector4(18f, 18f, 18f, 18f)),
@@ -1053,12 +1091,107 @@ public class UIRoot : MonoBehaviour
         BuildBossBar(root);
         BuildSkillBar(root);
         BuildDash(root);
+        BuildPauseButton(root);
 
         skipRoot = MakeRect("skip", root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
             new Vector2(-28f, 118f), new Vector2(360f, 30f));
-        skipText = Label(skipRoot, "SPACE — ПРОПУСТИТЬ", 16, new Color(0.88f, 0.8f, 0.68f),
+        skipText = Label(skipRoot, MobileControls.TouchDevice
+                ? "КОСНИСЬ, ЧТОБЫ ПРОПУСТИТЬ"
+                : "SPACE — ПРОПУСТИТЬ", 16, new Color(0.88f, 0.8f, 0.68f),
             TextAnchor.MiddleRight, art.Sans, true);
         skipRoot.gameObject.SetActive(false);
+
+        BuildMobileControls(root);
+    }
+
+    private void BuildPauseButton(Transform root)
+    {
+        var rt = MakeRect("button_pause", root, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(0f, 1f), new Vector2(24f, -124f), new Vector2(56f, 56f));
+        pauseButtonRect = rt;
+        var img = rt.gameObject.AddComponent<Image>();
+        img.sprite = art.UI("ui_button", new Vector4(24f, 24f, 24f, 24f));
+        img.type = Image.Type.Sliced;
+        img.raycastTarget = true;
+        var btn = rt.gameObject.AddComponent<Button>();
+        btn.targetGraphic = img;
+        btn.transition = Selectable.Transition.None;
+        var nav = btn.navigation;
+        nav.mode = Navigation.Mode.None;
+        btn.navigation = nav;
+        btn.onClick.AddListener(() =>
+        {
+            if (Game.I != null && Game.I.State == GameState.Combat) Game.I.PauseGame();
+        });
+        TextAt(rt, "II", 22, Pal.Cream, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, art.Serif, true);
+        var fx = rt.gameObject.AddComponent<UIButtonFx>();
+        fx.Init(rt, img, art.UI("ui_button", new Vector4(24f, 24f, 24f, 24f)));
+    }
+
+    private void BuildMobileControls(Transform root)
+    {
+        if (!MobileControls.TouchDevice) return;
+
+        if (skillBarRoot != null)
+        {
+            skillBarRoot.anchorMin = new Vector2(1f, 0f);
+            skillBarRoot.anchorMax = new Vector2(1f, 0f);
+            skillBarRoot.pivot = new Vector2(1f, 0f);
+            skillBarRoot.anchoredPosition = new Vector2(-24f, 24f);
+            skillBarRoot.sizeDelta = new Vector2(500f, 94f);
+            float total = Data.MaxSkillSlots * 84f + (Data.MaxSkillSlots - 1) * 12f;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var slotRt = slots[i].Root;
+                slotRt.anchoredPosition = new Vector2((500f - total) * 0.5f + i * 96f, 0f);
+            }
+        }
+
+        if (dashRoot != null)
+        {
+            dashRoot.anchorMin = new Vector2(1f, 0f);
+            dashRoot.anchorMax = new Vector2(1f, 0f);
+            dashRoot.pivot = new Vector2(1f, 0f);
+            dashRoot.anchoredPosition = new Vector2(-24f, 126f);
+            dashRoot.sizeDelta = new Vector2(150f, 64f);
+        }
+        if (dashText != null) dashText.text = "РЫВОК";
+
+        var jroot = MakeRect("MobileJoystick", root, Vector2.zero, Vector2.one,
+            new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        joystickGroup = jroot.gameObject.AddComponent<CanvasGroup>();
+        joystickGroup.alpha = 1f;
+        joystickGroup.blocksRaycasts = false;
+        joystickGroup.interactable = false;
+        joystickArea = MakeRect("area", jroot, new Vector2(0f, 0f), new Vector2(0f, 0f),
+            new Vector2(0f, 0f), new Vector2(24f, 24f), new Vector2(260f, 260f));
+        var bg = joystickArea.gameObject.AddComponent<Image>();
+        bg.sprite = art.UI("fx_glow");
+        bg.color = new Color(1f, 1f, 1f, 0.18f);
+        bg.raycastTarget = false;
+        bg.preserveAspect = true;
+
+        var ring = Img(joystickArea, art.UI("ui_slot"), new Color(1f, 1f, 1f, 0.28f),
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-34f, -34f), false);
+        ring.raycastTarget = false;
+
+        var knob = MakeRect("knob", joystickArea, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(104f, 104f));
+        var knobImg = knob.gameObject.AddComponent<Image>();
+        knobImg.sprite = art.UI("fx_glow");
+        knobImg.color = new Color(0.9f, 0.82f, 1f, 0.62f);
+        knobImg.raycastTarget = false;
+        knobImg.preserveAspect = true;
+
+        mobileControls = root.gameObject.AddComponent<MobileControls>();
+        mobileControls.JoystickArea = joystickArea;
+        mobileControls.JoystickKnob = knob;
+        mobileControls.DashButton = dashRoot;
+        mobileControls.PauseButton = pauseButtonRect;
+        mobileControls.JoystickGroup = joystickGroup;
+        mobileControls.SkillButtons = new RectTransform[slots.Length];
+        for (int i = 0; i < slots.Length; i++) mobileControls.SkillButtons[i] = slots[i].Root;
     }
 
     private void BuildBossBar(Transform root)
@@ -1095,6 +1228,7 @@ public class UIRoot : MonoBehaviour
     {
         var bar = MakeRect("skills", root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(500f, 94f));
+        skillBarRoot = bar;
         slots = new SlotView[Data.MaxSkillSlots];
         float total = Data.MaxSkillSlots * 84f + (Data.MaxSkillSlots - 1) * 12f;
         for (int i = 0; i < Data.MaxSkillSlots; i++)
@@ -1150,7 +1284,7 @@ public class UIRoot : MonoBehaviour
 
     private void BuildDash(Transform root)
     {
-        var dashRoot = MakeRect("dash", root, new Vector2(0f, 0f), new Vector2(0f, 0f),
+        dashRoot = MakeRect("dash", root, new Vector2(0f, 0f), new Vector2(0f, 0f),
             new Vector2(0f, 0f), new Vector2(30f, 34f), new Vector2(150f, 60f));
         var iconRt = MakeRect("icon", dashRoot, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
             new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(48f, 48f));
@@ -1189,6 +1323,13 @@ public class UIRoot : MonoBehaviour
         {
             roomSub.text = room == null ? "" : room.Name + "  ·  " +
                 (run.Endless ? "БЕСКОНЕЧНЫЙ РАЗЛОМ" : run.Dungeon.Name);
+        }
+        if (!dashHintShown && !dashHintUsed && !run.Endless && room != null &&
+            run.Dungeon != null && run.Dungeon.Id == "crypt" &&
+            run.RoomIndex == 0 && room.Type == RoomType.Combat)
+        {
+            dashHintShown = true;
+            StartCoroutine(ShowDashHint());
         }
         RefreshCoins();
     }
@@ -1754,9 +1895,11 @@ public class UIRoot : MonoBehaviour
         nextDungeonButton = MakeButton(endPanel, "СЛЕДУЮЩЕЕ", new Vector2(-260f, -378f),
             new Vector2(240f, 48f), () => Game.I.StartNextDungeon(), 21);
         endRestartButton = MakeButton(endPanel, "ЕЩЁ РАЗ", new Vector2(0f, -378f),
-            new Vector2(200f, 48f), () => Game.I.RestartRun(), 21, false);
+            new Vector2(200f, 48f), () => Game.I.RestartRunWithAd(), 21, false);
         endMenuButton = MakeButton(endPanel, "В МЕНЮ", new Vector2(260f, -378f),
-            new Vector2(200f, 48f), () => { Time.timeScale = 1f; Game.I.ToMenu(); }, 20, false);
+            new Vector2(200f, 48f), () => Game.I.ToMenuWithAd(), 20, false);
+        reviveButton = MakeButton(endPanel, "ВОССТАТЬ ЗА РЕКЛАМУ", new Vector2(0f, -312f),
+            new Vector2(340f, 46f), () => Game.I.RequestRevive(), 19);
     }
 
     public void ShowEnd(bool victory, LootRoll loot = null)
@@ -1812,6 +1955,10 @@ public class UIRoot : MonoBehaviour
         }
 
         if (nextDungeonButton != null) nextDungeonButton.gameObject.SetActive(hasNext);
+        if (reviveButton != null)
+        {
+            reviveButton.gameObject.SetActive(!victory && YandexSDK.RewardedAvailable);
+        }
         if (endRestartButton != null)
         {
             SetEndButtonX(endRestartButton, hasNext ? 0f : -110f);
@@ -1968,6 +2115,18 @@ public class UIRoot : MonoBehaviour
             CycleFps, 18, false);
         settingsFpsText = fpsBtn.GetComponentInChildren<Text>();
 
+        var vigBtn = MakeButton(panel, ScreenSettings.VignetteNames[ScreenSettings.VignetteMode],
+            new Vector2(0f, -188f), new Vector2(440f, 44f), CycleVignette, 18, false);
+        settingsVignetteText = vigBtn.GetComponentInChildren<Text>();
+
+        if (!ScreenSettings.SupportsDisplaySettings)
+        {
+            fullBtn.gameObject.SetActive(false);
+            resBtn.gameObject.SetActive(false);
+            settingsFullscreenText = null;
+            settingsResolutionText = null;
+        }
+
         var resetBtn = MakeButton(panel, "СБРОСИТЬ ПРОГРЕСС", new Vector2(0f, -222f), new Vector2(440f, 44f),
             ResetProgressClicked, 17, false);
         settingsResetText = resetBtn.GetComponentInChildren<Text>();
@@ -2024,6 +2183,32 @@ public class UIRoot : MonoBehaviour
         UpdateScreenLabels();
     }
 
+    private void CycleVignette()
+    {
+        int next = (ScreenSettings.VignetteMode + 1) % ScreenSettings.VignetteNames.Length;
+        ScreenSettings.SetVignette(next);
+        ApplyVignette();
+        UpdateScreenLabels();
+    }
+
+    private void ApplyVignette()
+    {
+        if (vignetteFull == null || vignetteSoft == null) return;
+        int mode = ScreenSettings.VignetteMode;
+        vignetteFull.enabled = mode == 2;
+        vignetteSoft.enabled = mode == 1;
+    }
+
+    private IEnumerator ShowDashHint()
+    {
+        // Баннер названия комнаты показывается сразу после RefreshRoom, поэтому подсказка идёт следом.
+        yield return new WaitForSecondsRealtime(1.9f);
+        if (dashHintShown && !dashHintUsed)
+        {
+            ShowBanner("SPACE — РЫВОК. КОРОТКАЯ НЕУЯЗВИМОСТЬ.", "", 3.5f, Pal.Gold);
+        }
+    }
+
     private void ResetProgressClicked()
     {
         if (!resetConfirm)
@@ -2063,6 +2248,10 @@ public class UIRoot : MonoBehaviour
         if (settingsFpsText != null)
         {
             settingsFpsText.text = "ЧАСТОТА: " + ScreenSettings.FpsNames[ScreenSettings.FpsMode];
+        }
+        if (settingsVignetteText != null)
+        {
+            settingsVignetteText.text = ScreenSettings.VignetteNames[ScreenSettings.VignetteMode];
         }
     }
 
@@ -2344,8 +2533,12 @@ public class UIRoot : MonoBehaviour
         var cool = FullImage("CoolGrade", art.UI("white"), new Color(0.035f, 0.07f, 0.15f, 0.10f));
         cool.raycastTarget = false;
 
-        var vignette = FullImage("Vignette", art.UI("ui_vignette"), new Color(1f, 1f, 1f, 0.92f));
-        vignette.raycastTarget = false;
+        vignetteFull = FullImage("Vignette", art.UI("ui_vignette"), new Color(1f, 1f, 1f, 0.92f));
+        vignetteFull.raycastTarget = false;
+
+        vignetteSoft = FullImage("VignetteSoft", art.UI("ui_vignette"), new Color(1f, 1f, 1f, 0.45f));
+        vignetteSoft.raycastTarget = false;
+        ApplyVignette();
 
         lowHpImage = FullImage("LowHpVignette", art.UI("ui_vignette"), new Color(0.8f, 0.05f, 0.04f, 0f));
         lowHpImage.raycastTarget = false;
@@ -2396,9 +2589,10 @@ public class UIRoot : MonoBehaviour
         if (hudGroup != null)
         {
             cool.transform.SetSiblingIndex(0);
-            vignette.transform.SetSiblingIndex(1);
-            lowHpImage.transform.SetSiblingIndex(2);
-            grainImage.transform.SetSiblingIndex(3);
+            vignetteFull.transform.SetSiblingIndex(1);
+            vignetteSoft.transform.SetSiblingIndex(2);
+            lowHpImage.transform.SetSiblingIndex(3);
+            grainImage.transform.SetSiblingIndex(4);
         }
     }
 
@@ -2489,6 +2683,7 @@ public class UIRoot : MonoBehaviour
     // ------------------------------------------------------------------ обновление
     private void Update()
     {
+        if (Screen.width != lastScreenWidth || Screen.height != lastScreenHeight) AdaptCanvas();
         readyPulse += Time.unscaledDeltaTime;
         if (helpPanel != null && helpPanel.gameObject.activeSelf && Input.GetKeyDown(KeyCode.Escape))
         {
@@ -2613,9 +2808,21 @@ public class UIRoot : MonoBehaviour
             dashIcon.color = cd > 0.001f ? new Color(1f, 1f, 1f, 0.4f) : Color.white;
         }
 
+        if (!dashHintUsed && p.DashCd > 0f)
+        {
+            dashHintUsed = true;
+            dashHintShown = false;
+        }
+        if (dashRoot != null)
+        {
+            dashRoot.localScale = dashHintShown
+                ? Vector3.one * (1f + Mathf.Sin(Time.time * 9f) * 0.08f)
+                : Vector3.one;
+        }
         if (dashText != null)
         {
-            dashText.color = p.DashCd > 0f ? new Color(0.75f, 0.7f, 0.62f, 0.6f) : Pal.Cream;
+            dashText.color = dashHintShown ? Pal.Gold
+                : p.DashCd > 0f ? new Color(0.75f, 0.7f, 0.62f, 0.6f) : Pal.Cream;
         }
 
         var skills = Game.I.Skills;

@@ -179,19 +179,21 @@ public class Fx : MonoBehaviour
         f.Init(lr, duration);
     }
 
-    public void TelegraphedCircle(Vector3 pos, float radius, float duration, Color? tint = null)
+    public void TelegraphedCircle(Vector3 pos, float radius, float duration, Color? tint = null,
+        string spriteKey = null, bool strong = false)
     {
         Color c = tint ?? new Color(1f, 0.35f, 0.3f, 0.8f);
         var go = new GameObject("fx_telegraph");
         go.transform.position = pos;
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = art.World("fx_glow");
-        sr.color = new Color(c.r, c.g, c.b, 0.25f);
+        sr.sprite = art.World(spriteKey ?? "fx_glow");
+        if (sr.sprite == null) sr.sprite = art.World("fx_glow");
+        sr.color = new Color(c.r, c.g, c.b, strong ? 0.28f : 0.25f);
         sr.sortingOrder = 1560;
         float w = sr.sprite.bounds.size.x;
         go.transform.localScale = Vector3.one * (radius * 2f / w);
         var f = go.AddComponent<TelegraphFx>();
-        f.Init(sr, duration, radius);
+        f.Init(sr, duration, radius, strong, c.a);
     }
 
     private void OnDestroy()
@@ -332,18 +334,26 @@ public class TelegraphFx : MonoBehaviour
     private SpriteRenderer sr;
     private float duration;
     private float age;
+    private bool strong;
+    private float tintAlpha;
 
-    public void Init(SpriteRenderer renderer, float time, float radius)
+    public void Init(SpriteRenderer renderer, float time, float radius, bool strongPulse = false, float alpha = 1f)
     {
         sr = renderer;
         duration = Mathf.Max(0.05f, time);
+        strong = strongPulse;
+        tintAlpha = Mathf.Clamp01(alpha);
     }
 
     private void Update()
     {
         age += Time.deltaTime;
         float k = Mathf.Clamp01(age / duration);
-        sr.color = new Color(sr.color.r, sr.color.g, sr.color.b, 0.16f + k * 0.25f);
+        float a = strong
+            ? 0.28f + (0.5f + 0.5f * Mathf.Sin(k * Mathf.PI * 4f)) * 0.22f
+            : 0.16f + k * 0.25f;
+        if (strong && age >= duration - 0.12f) a = 0.72f;
+        sr.color = new Color(sr.color.r, sr.color.g, sr.color.b, a * tintAlpha);
         if (age >= duration) Destroy(gameObject);
     }
 }

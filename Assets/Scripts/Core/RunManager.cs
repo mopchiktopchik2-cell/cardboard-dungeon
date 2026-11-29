@@ -43,6 +43,9 @@ public class RunManager : MonoBehaviour
         : (Dungeon != null ? Dungeon.DamageScale : 1f) *
           (1f + RoomIndex * (Dungeon != null ? Dungeon.PerRoomDamage : 0.10f));
 
+    /// <summary>Масштаб урона снарядов и луж; в Разломе не меняется.</summary>
+    public float HazardDamageScale => Endless || Dungeon == null ? 1f : Dungeon.HazardDamageScale;
+
     public void Init()
     {
         Dungeon = MetaProgress.SelectedDungeon;

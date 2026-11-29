@@ -22,8 +22,12 @@ def _stone_tiles(p, w, h, base, size, mortar, seed, bevel=True):
             if bevel:
                 p.line([(xx + 6, y + 5), (xx + size - 8, y + 5)], shade(col, 1.18), 1.2,
                        outline=None, caps=False)
-                p.line([(xx + 5, y + size - 7), (xx + size - 8, y + size - 7)], shade(col, 0.62), 1.2,
+                p.line([(xx + 5, y + size - 7), (xx + size - 8, y + size - 7)], shade(col, 0.52), 1.6,
                        outline=None, caps=False)
+                p.line([(xx + size - 6, y + 6), (xx + size - 6, y + size - 8)], shade(col, 0.55), 1.4,
+                       outline=None, caps=False)
+                add_speckles(p, xx + 6, y + 6, size - 14, size - 14, (255, 255, 255, 26),
+                             count=18, rmin=0.8, rmax=2.6, seed=seed + x + y)
 
 
 def _moss_blob(p, cx, cy, r, rnd):
@@ -84,7 +88,7 @@ def _floor(name, base, kind, seed):
     p = Pen(ov, 1)
 
     if kind == "crypt":
-        _stone_tiles(p, w, h, (112, 102, 88), 128, (38, 31, 28, 255), seed)
+        _stone_tiles(p, w, h, (96, 85, 72), 128, (38, 31, 28, 255), seed)
         for i in range(6):
             rnd = random.Random(seed + 20 + i)
             _moss_blob(p, rnd.uniform(30, 482), rnd.uniform(30, 482), rnd.uniform(22, 48), rnd)
@@ -96,7 +100,7 @@ def _floor(name, base, kind, seed):
             rnd = random.Random(seed + 140 + i)
             _blood_pool(p, rnd.uniform(30, 480), rnd.uniform(30, 480), rnd.uniform(5, 13), rnd)
     elif kind == "web":
-        _stone_tiles(p, w, h, (86, 74, 88), 112, (32, 25, 36, 255), seed)
+        _stone_tiles(p, w, h, (74, 63, 75), 112, (32, 25, 36, 255), seed)
         for i in range(4):
             rnd = random.Random(seed + 30 + i)
             _moss_blob(p, rnd.uniform(30, 480), rnd.uniform(30, 480), rnd.uniform(16, 32), rnd)
@@ -114,7 +118,7 @@ def _floor(name, base, kind, seed):
             p.line([(x, y), (x + rnd.uniform(-22, 22), y + rnd.uniform(-16, 16))],
                    (119, 99, 103, 160), 1.4, outline=None, caps=False)
     else:
-        _stone_tiles(p, w, h, (80, 73, 91), 170, (25, 21, 32, 255), seed)
+        _stone_tiles(p, w, h, (68, 60, 76), 170, (25, 21, 32, 255), seed)
         for i in range(16):
             rnd = random.Random(seed + 40 + i)
             x, y = rnd.uniform(0, 512), rnd.uniform(0, 512)
@@ -212,15 +216,15 @@ def _wall(name, base, kind, seed):
 
 
 def floors_and_walls():
-    _floor("floor_crypt_a", (54, 48, 42, 255), "crypt", 11)
-    _floor("floor_crypt_b", (60, 52, 44, 255), "crypt", 12)
-    _floor("floor_web_a", (49, 43, 50, 255), "web", 21)
-    _floor("floor_web_b", (55, 45, 54, 255), "web", 22)
-    _floor("floor_throne_a", (42, 37, 48, 255), "throne", 31)
-    _floor("floor_throne_b", (48, 42, 54, 255), "throne", 32)
-    _wall("wall_crypt", (64, 56, 48, 255), "crypt", 41)
-    _wall("wall_web", (56, 47, 58, 255), "web", 42)
-    _wall("wall_throne", (44, 39, 51, 255), "throne", 43)
+    _floor("floor_crypt_a", (48, 42, 37, 255), "crypt", 11)
+    _floor("floor_crypt_b", (53, 46, 39, 255), "crypt", 12)
+    _floor("floor_web_a", (44, 38, 45, 255), "web", 21)
+    _floor("floor_web_b", (49, 40, 48, 255), "web", 22)
+    _floor("floor_throne_a", (37, 32, 42, 255), "throne", 31)
+    _floor("floor_throne_b", (42, 37, 48, 255), "throne", 32)
+    _wall("wall_crypt", (57, 49, 42, 255), "crypt", 41)
+    _wall("wall_web", (49, 41, 52, 255), "web", 42)
+    _wall("wall_throne", (39, 34, 46, 255), "throne", 43)
 
 
 # --------------------------------------------------------------------------- props
@@ -351,6 +355,7 @@ def prop_ribs(p, w, h):
     p.line([(151, 30), (168, 17)], BONE_D, 6, outline=INK)
     for i in range(9):
         p.circle(42 + i * 14, 151 + (i % 3) * 3, 4, BONE_D, INK, 1)
+    p.line([(30, 40), (88, 20), (158, 36)], (242, 227, 198, 110), 2, outline=None, caps=False)
 
 
 def prop_candles(p, w, h):
@@ -375,6 +380,7 @@ def prop_web(p, w, h):
     p.ellipse([102, 54, 138, 110], (188, 178, 174, 195), (105, 91, 94, 220), 3)
     p.line([(112, 72), (126, 82)], (118, 104, 106, 220), 2, outline=None, caps=False)
     p.line([(118, 96), (130, 102)], (118, 104, 106, 220), 2, outline=None, caps=False)
+    p.line([(28, 30), (72, 22), (128, 38)], (242, 227, 198, 105), 2, outline=None, caps=False)
 
 
 def prop_cocoon(p, w, h):
@@ -424,6 +430,7 @@ def prop_throne(p, w, h):
     p.circle(83, 82, 2, INK, INK, 1)
     p.line([(85, 60), (123, 60)], GOLD_D, 2)
     p.line([(86, 66), (121, 66)], GOLD_D, 2)
+    p.line([(54, 208), (68, 72), (88, 42)], (242, 227, 198, 110), 2, outline=None, caps=False)
 
 
 def prop_bone_arch(p, w, h):
@@ -440,6 +447,7 @@ def prop_bone_arch(p, w, h):
     p.circle(109, 43, 3, INK, INK, 1)
     p.circle(121, 43, 3, INK, INK, 1)
     p.line([(110, 53), (120, 53)], INK, 2, outline=None, caps=False)
+    p.line([(30, 52), (74, 22), (116, 16), (194, 54)], (242, 227, 198, 110), 2, outline=None, caps=False)
 
 
 def prop_eggs(p, w, h):
@@ -466,6 +474,7 @@ def prop_roots(p, w, h):
         p.line([(pts[2][0], pts[2][1]), (pts[2][0] - 14, pts[2][1] - 12)],
                (70, 52, 37, 255), 4, outline=INK)
     p.line([(20, 104), (150, 104)], (38, 28, 22, 255), 6, outline=INK)
+    p.line([(24, 100), (70, 96), (128, 101)], (242, 227, 198, 100), 2, outline=None, caps=False)
 
 
 def prop_acid(p, w, h):
@@ -502,6 +511,7 @@ def prop_gate(p, w, h):
         p.line([(31, y), (158, y)], STEEL_D, 4, outline=INK)
     p.circle(94, 108, 12, (55, 42, 48, 255), GOLD_D, 3)
     p.circle(94, 108, 4, INK, INK, 1)
+    p.line([(32, 54), (94, 44), (156, 54)], (242, 227, 198, 105), 2, outline=None, caps=False)
 
 
 def prop_blood(p, w, h):

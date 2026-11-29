@@ -80,14 +80,14 @@ public class PaperActor : MonoBehaviour
             sh.transform.localPosition = new Vector3(0f, 0.035f, 0.02f);
             Shadow = sh.AddComponent<SpriteRenderer>();
             Shadow.sprite = art.Shadow;
-            Shadow.color = new Color(0.04f, 0.03f, 0.04f, 0.5f);
+            Shadow.color = new Color(0.04f, 0.03f, 0.04f, 0.68f);
             Shadow.sortingOrder = 999;
             float sw = Main.sprite.bounds.size.x;
             float shW = Shadow.sprite.bounds.size.x;
-            float k = sw * 0.72f / Mathf.Max(0.01f, shW);
-            shadowBaseScale = new Vector3(k, k * 0.95f, 1f);
+            float k = sw * 0.86f / Mathf.Max(0.01f, shW);
+            shadowBaseScale = new Vector3(k, k * 0.74f, 1f);
             sh.transform.localScale = shadowBaseScale * scale;
-            sh.transform.localPosition = new Vector3(0f, 0.02f, 0.02f);
+            sh.transform.localPosition = new Vector3(0.06f, -0.02f, 0.02f);
         }
     }
 
@@ -120,8 +120,8 @@ public class PaperActor : MonoBehaviour
         {
             float sw = Main.sprite.bounds.size.x;
             float shW = Shadow.sprite.bounds.size.x;
-            float k = sw * 0.72f / Mathf.Max(0.01f, shW);
-            shadowBaseScale = new Vector3(k, k * 0.95f, 1f);
+            float k = sw * 0.86f / Mathf.Max(0.01f, shW);
+            shadowBaseScale = new Vector3(k, k * 0.74f, 1f);
             Shadow.transform.localScale = shadowBaseScale * spawnScale;
         }
     }
@@ -443,8 +443,8 @@ public class PaperActor : MonoBehaviour
         if (Shadow != null)
         {
             Shadow.sortingOrder = order - 2;
-            Shadow.transform.localPosition = new Vector3(0f, 0.02f + idleBob * 0.2f, 0.02f);
-            float shadowShrink = Walking ? lift * 0.07f : 0f;
+            Shadow.transform.localPosition = new Vector3(0.06f, -0.02f + idleBob * 0.2f, 0.02f);
+            float shadowShrink = Walking ? lift * 0.12f : 0f;
             Shadow.transform.localScale = new Vector3(shadowBaseScale.x * (1f + shadowShrink),
                 shadowBaseScale.y * (1f - shadowShrink), 1f);
         }

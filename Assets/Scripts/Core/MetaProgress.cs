@@ -21,13 +21,13 @@ public class LootRoll
 
 public static class MetaProgress
 {
-    private const string ClassKey = "v12_class";
-    private const string DungeonKey = "v12_dungeon";
-    private const string OwnedKey = "v12_owned";
-    private const string WeaponKey = "v12_weapon";
-    private const string ArmorKey = "v12_armor";
-    private const string CharmKey = "v12_charm";
-    private const string SaveVersionKey = "v12_save_version";
+    public const string ClassKey = "v12_class";
+    public const string DungeonKey = "v12_dungeon";
+    public const string OwnedKey = "v12_owned";
+    public const string WeaponKey = "v12_weapon";
+    public const string ArmorKey = "v12_armor";
+    public const string CharmKey = "v12_charm";
+    public const string SaveVersionKey = "v12_save_version";
     private const int SaveVersion = 1;
 
     private static bool loaded;
@@ -47,7 +47,7 @@ public static class MetaProgress
         {
             Load();
             PlayerPrefs.SetInt(ClassKey, (int)value);
-            PlayerPrefs.Save();
+            Save();
         }
     }
 
@@ -65,7 +65,7 @@ public static class MetaProgress
             Load();
             string id = Data.FindDungeon(value) != null ? value : "crypt";
             PlayerPrefs.SetString(DungeonKey, id);
-            PlayerPrefs.Save();
+            Save();
         }
     }
 
@@ -90,6 +90,21 @@ public static class MetaProgress
         ReadEquipped(EquipSlot.Weapon, WeaponKey);
         ReadEquipped(EquipSlot.Armor, ArmorKey);
         ReadEquipped(EquipSlot.Charm, CharmKey);
+    }
+
+    /// <summary>Сбрасывает кэш и перечитывает прогресс (после загрузки облака).</summary>
+    public static void Reload()
+    {
+        loaded = false;
+        owned = null;
+        equipped = null;
+        Load();
+    }
+
+    private static void Save()
+    {
+        PlayerPrefs.Save();
+        CloudSave.RequestSave();
     }
 
     private static void ReadEquipped(EquipSlot slot, string key)
@@ -160,7 +175,7 @@ public static class MetaProgress
         PlayerPrefs.SetString(WeaponKey, equipped.TryGetValue(EquipSlot.Weapon, out var w) ? w : "");
         PlayerPrefs.SetString(ArmorKey, equipped.TryGetValue(EquipSlot.Armor, out var a) ? a : "");
         PlayerPrefs.SetString(CharmKey, equipped.TryGetValue(EquipSlot.Charm, out var c) ? c : "");
-        PlayerPrefs.Save();
+        Save();
     }
 
     public static void AddItem(string id)
@@ -169,7 +184,7 @@ public static class MetaProgress
         if (string.IsNullOrEmpty(id) || Data.Item(id) == null) return;
         if (!owned.Add(id)) return;
         PlayerPrefs.SetString(OwnedKey, string.Join(",", new List<string>(owned).ToArray()));
-        PlayerPrefs.Save();
+        Save();
     }
 
     public static void ApplyLoadout(PlayerStats stats)
@@ -287,7 +302,7 @@ public static class MetaProgress
         if (victory) PlayerPrefs.SetInt("clears_" + dungeonId, Clears(dungeonId) + 1);
         if (reached > PlayerPrefs.GetInt("best_room", 0)) PlayerPrefs.SetInt("best_room", reached);
         if (kills > PlayerPrefs.GetInt("best_kills", 0)) PlayerPrefs.SetInt("best_kills", kills);
-        PlayerPrefs.Save();
+        Save();
     }
 
     public static int BestEndlessRoom => PlayerPrefs.GetInt("endless_best_room", 0);
@@ -301,7 +316,7 @@ public static class MetaProgress
         if (kills > BestEndlessKills) PlayerPrefs.SetInt("endless_best_kills", kills);
         if (coins > BestEndlessCoins) PlayerPrefs.SetInt("endless_best_coins", coins);
         PlayerPrefs.SetInt("endless_runs", EndlessRuns + 1);
-        PlayerPrefs.Save();
+        Save();
     }
 
     /// <summary>Сбрасывает только прогресс: класс, подземелье, лут и рекорды.</summary>
@@ -326,7 +341,7 @@ public static class MetaProgress
             PlayerPrefs.DeleteKey("clears_" + dungeon.Id);
         }
         PlayerPrefs.SetInt(SaveVersionKey, SaveVersion);
-        PlayerPrefs.Save();
+        Save();
         loaded = false;
         owned = null;
         equipped = null;

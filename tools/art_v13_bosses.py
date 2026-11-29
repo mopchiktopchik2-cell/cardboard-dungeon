@@ -165,6 +165,7 @@ def bone_captain(p, w, h):
     p.circle(187, 61, 1.6, INK, INK, 1)
     p.circle(193, 61, 1.6, INK, INK, 1)
     p.line([(187, 66), (193, 66)], INK, 1.4, outline=None, caps=False)
+    p.line([(126, 132), (190, 116), (254, 132)], (242, 227, 198, 110), 2, outline=None, caps=False)
 
     # tattered spectral plume
     add_glow(p.image, 244, 34, 26, (94, 219, 226, 75), p.s)
@@ -427,6 +428,7 @@ def abyss_knight(p, w, h):
     p.poly([(124, 378), (166, 378), (172, 414), (116, 414)], (40, 44, 56, 255), INK, 3)
     p.poly([(194, 378), (236, 378), (244, 414), (188, 414)], (40, 44, 56, 255), INK, 3)
     p.line([(126, 396), (168, 396)], (92, 103, 124, 180), 2, outline=None, caps=False)
+    p.line([(122, 140), (180, 124), (238, 140)], (242, 227, 198, 110), 2, outline=None, caps=False)
     p.line([(196, 396), (238, 396)], (92, 103, 124, 180), 2, outline=None, caps=False)
 
     # torso plate
@@ -623,6 +625,7 @@ def lich_archivist(p, w, h):
         p.circle(x, y, 5, None, (109, 216, 200, 170), 2)
         p.line([(x - 3, y), (x + 3, y)], (109, 216, 200, 190), 1.4, outline=None, caps=False)
         p.line([(x, y - 3), (x, y + 3)], (109, 216, 200, 190), 1.4, outline=None, caps=False)
+    p.line([(142, 148), (200, 134), (258, 148)], (242, 227, 198, 110), 2, outline=None, caps=False)
 
     # high collar
     p.poly([(134, 136), (156, 86), (178, 140), (160, 158)], (37, 29, 50, 255), INK, 3)

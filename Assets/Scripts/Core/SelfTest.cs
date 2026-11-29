@@ -14,7 +14,7 @@ public static class SelfTest
     {
         passed = 0;
         failed = 0;
-        Debug.Log("[SelfTest] begin v1.6.2");
+        Debug.Log("[SelfTest] begin v1.7.0");
 
         CheckSkills();
         CheckPerks();
@@ -23,6 +23,7 @@ public static class SelfTest
         CheckSettings();
         CheckEnemies();
         CheckRooms();
+        CheckCombatRules();
         CheckEquipment();
         CheckAssets();
         CheckBalance();
@@ -309,13 +310,78 @@ public static class SelfTest
         Check(Mathf.Abs(Data.Dungeons[0].DropChance - 0.45f) < 0.001f, "easy drop chance is 45%");
         Check(Mathf.Abs(Data.Dungeons[1].DropChance - 0.65f) < 0.001f, "medium drop chance is 65%");
         Check(Mathf.Abs(Data.Dungeons[2].DropChance - 0.85f) < 0.001f, "hard drop chance is 85%");
+
+        var cryptDungeon = Data.Dungeon("crypt");
+        var webDungeon = Data.Dungeon("web");
+        var throneDungeon = Data.Dungeon("throne");
+        Check(Mathf.Approximately(cryptDungeon.HazardDamageScale, 1f) &&
+              Mathf.Approximately(webDungeon.HazardDamageScale, 1f),
+            "earlier dungeons keep projectile damage");
+        Check(throneDungeon.HazardDamageScale < webDungeon.HazardDamageScale,
+            "throne projectile and pool damage is reduced");
+        Check(throneDungeon.DamageScale > webDungeon.DamageScale, "throne stays the hardest dungeon");
+        int throneWaves = 0;
+        foreach (var room in throneDungeon.Rooms)
+        {
+            if (room.Type != RoomType.Combat && room.Type != RoomType.Elite) continue;
+            Check(room.Waves <= 2, "throne room wave cap: " + room.Name);
+            throneWaves += room.Waves;
+        }
+        Check(throneWaves <= 17, "throne wave density reduced, got " + throneWaves);
+    }
+
+    private static void CheckCombatRules()
+    {
+        var mixed = new List<Player.TargetInfo>
+        {
+            new Player.TargetInfo { Index = 0, Kind = EnemyKind.Lich, Boss = true, Pos = new Vector2(1f, 0f) },
+            new Player.TargetInfo { Index = 1, Kind = EnemyKind.Wraith, Pos = new Vector2(4f, 0f) },
+            new Player.TargetInfo { Index = 2, Kind = EnemyKind.Skeleton, Pos = new Vector2(0.5f, 0f) }
+        };
+        Check(Player.TargetRank(mixed[0]) > Player.TargetRank(mixed[1]), "caster outranks boss");
+        Check(Player.TargetRank(mixed[2]) < Player.TargetRank(mixed[0]), "normal enemy outranks boss");
+        Check(Player.PickTargetIndex(mixed, Vector2.zero, 6f) == 1, "caster picked instead of boss");
+
+        var minis = new List<Player.TargetInfo>
+        {
+            new Player.TargetInfo { Index = 0, Kind = EnemyKind.Lich, Boss = true, Pos = new Vector2(1f, 0f) },
+            new Player.TargetInfo { Index = 1, Kind = EnemyKind.Guard, MiniBoss = true, Pos = new Vector2(3f, 0f) }
+        };
+        Check(Player.TargetRank(minis[1]) < Player.TargetRank(minis[0]), "mini-boss outranks boss");
+        Check(Player.PickTargetIndex(minis, Vector2.zero, 6f) == 1, "mini-boss picked instead of boss");
+
+        var casters = new List<Player.TargetInfo>
+        {
+            new Player.TargetInfo { Index = 0, Kind = EnemyKind.PlagueDoctor, Pos = new Vector2(2f, 0f) },
+            new Player.TargetInfo { Index = 1, Kind = EnemyKind.Wraith, Pos = new Vector2(1f, 0f) }
+        };
+        Check(Player.TargetRank(casters[0]) == Player.TargetRank(casters[1]), "casters share priority");
+        Check(Player.PickTargetIndex(casters, Vector2.zero, 6f) == 1, "equal priority picks nearest");
+
+        var far = new List<Player.TargetInfo>
+        {
+            new Player.TargetInfo { Index = 0, Kind = EnemyKind.Wraith, Pos = new Vector2(12f, 0f) }
+        };
+        Check(Player.PickTargetIndex(far, Vector2.zero, 6f) < 0, "targets outside range are ignored");
+
+        var dead = new List<Player.TargetInfo>
+        {
+            new Player.TargetInfo { Index = 0, Kind = EnemyKind.Wraith, Dead = true, Pos = Vector2.zero }
+        };
+        Check(Player.TargetRank(dead[0]) == 4 && Player.PickTargetIndex(dead, Vector2.zero, 6f) < 0,
+            "dead targets are ignored");
+
+        Check(Mathf.Abs(Projectile.SplashDamage(100f) - 80f) < 0.001f, "obstacle explosion splash is 80 percent");
+        Check(Mathf.Approximately(Data.ThroneHazardDamageScale, 0.7f), "throne hazard scale is 70 percent");
     }
 
     private static void CheckSettings()
     {
-        Check(ScreenSettings.Resolutions.Length == 3, "three screen resolutions");
+        Check(ScreenSettings.Resolutions.Length == 4, "four screen resolutions");
+        Check(ScreenSettings.VignetteNames.Length == 3, "three vignette modes");
         Check(ScreenSettings.FpsNames.Length == 4, "four frame-rate modes");
         Check(ScreenSettings.ResolutionName(0) == "1280×720", "resolution label uses width×height");
+        Check(ScreenSettings.ResolutionName(3) == "2560×1440", "2K resolution is available");
     }
 
     private static void CheckEnemies()

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerStats
@@ -60,6 +61,9 @@ public class Player : MonoBehaviour
     private float shadowTrailTimer;
     private bool dashing;
     private Vector2 moveInput;
+    private Vector2 touchMove;
+    private bool touchMoveActive;
+    private bool touchDashRequested;
     private Vector2 facing = Vector2.right;
     private float autoTimer;
     private float poisonTick;
@@ -75,6 +79,51 @@ public class Player : MonoBehaviour
 
     private static HeroClass CurrentHero =>
         Game.I != null && Game.I.Run != null ? Game.I.Run.Hero : MetaProgress.SelectedClass;
+
+    /// <summary>Данные врага для выбора цели автоатаки. Индекс указывает на список Rooms.Enemies.</summary>
+    public struct TargetInfo
+    {
+        public int Index;
+        public EnemyKind Kind;
+        public bool MiniBoss;
+        public bool Boss;
+        public bool Dead;
+        public Vector2 Pos;
+    }
+
+    /// <summary>Кастеры и мини-боссы выше обычных врагов, босс — последний.</summary>
+    public static int TargetRank(TargetInfo target)
+    {
+        if (target.Dead) return 4;
+        if (target.Kind == EnemyKind.Wraith || target.Kind == EnemyKind.PlagueDoctor) return 0;
+        if (target.MiniBoss) return 1;
+        if (target.Boss) return 3;
+        return 2;
+    }
+
+    public static int PickTargetIndex(IList<TargetInfo> targets, Vector2 pos, float range)
+    {
+        int best = -1;
+        int bestRank = int.MaxValue;
+        float bestDist = range;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            var t = targets[i];
+            if (t.Dead) continue;
+            float d = Vector2.Distance(pos, t.Pos);
+            if (d >= range) continue;
+            int rank = TargetRank(t);
+            if (rank < bestRank || (rank == bestRank && d < bestDist))
+            {
+                bestRank = rank;
+                bestDist = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private static readonly List<TargetInfo> targetInfos = new List<TargetInfo>();
 
     public static Player Create(Transform parent)
     {
@@ -185,7 +234,25 @@ public class Player : MonoBehaviour
     public void SetControl(bool value)
     {
         Control = value;
-        if (!value) Visual.Walking = false;
+        if (!value)
+        {
+            Visual.Walking = false;
+            SetTouchMove(Vector2.zero);
+            touchDashRequested = false;
+        }
+    }
+
+    /// <summary>Вектор с виртуального джойстика. Вызывается из MobileControls.</summary>
+    public void SetTouchMove(Vector2 value)
+    {
+        touchMove = Vector2.ClampMagnitude(value, 1f);
+        touchMoveActive = touchMove.sqrMagnitude > 0.0001f;
+    }
+
+    /// <summary>Запрос рывка с мобильной кнопки.</summary>
+    public void RequestDash()
+    {
+        touchDashRequested = true;
     }
 
     public void OnRoomStart()
@@ -278,11 +345,18 @@ public class Player : MonoBehaviour
 
         if (Control)
         {
-            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) moveInput.x -= 1f;
-            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) moveInput.x += 1f;
-            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) moveInput.y -= 1f;
-            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) moveInput.y += 1f;
-            if (moveInput.sqrMagnitude > 1f) moveInput.Normalize();
+            if (touchMoveActive)
+            {
+                moveInput = touchMove;
+            }
+            else
+            {
+                if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) moveInput.x -= 1f;
+                if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) moveInput.x += 1f;
+                if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) moveInput.y -= 1f;
+                if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) moveInput.y += 1f;
+                if (moveInput.sqrMagnitude > 1f) moveInput.Normalize();
+            }
         }
 
         bool moving = moveInput.sqrMagnitude > 0.01f;
@@ -305,7 +379,9 @@ public class Player : MonoBehaviour
             Visual.Walking = false;
         }
 
-        if (Control && Input.GetKeyDown(KeyCode.Space) && DashCd <= 0f && !dashing)
+        bool dashPressed = Input.GetKeyDown(KeyCode.Space) || touchDashRequested;
+        touchDashRequested = false;
+        if (Control && dashPressed && DashCd <= 0f && !dashing)
         {
             Vector2 dir = moving ? moveInput.normalized : facing;
             dashRoutine = StartCoroutine(Dash(dir));
@@ -313,7 +389,23 @@ public class Player : MonoBehaviour
 
         if (Control)
         {
-            currentTarget = Game.I.Rooms.NearestEnemy(transform.position, Stats.range);
+            var enemies = Game.I.Rooms.Enemies;
+            targetInfos.Clear();
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                var e = enemies[i];
+                if (e == null || e.Dead) continue;
+                targetInfos.Add(new TargetInfo
+                {
+                    Index = i,
+                    Kind = e.Def != null ? e.Def.Kind : EnemyKind.Imp,
+                    MiniBoss = e.MiniBoss,
+                    Boss = e.Boss,
+                    Pos = e.transform.position
+                });
+            }
+            int targetIndex = PickTargetIndex(targetInfos, transform.position, Stats.range);
+            currentTarget = targetIndex >= 0 ? enemies[targetInfos[targetIndex].Index] : null;
             bool stationaryStyle = AttackStyle == HeroAttackStyle.Slash;
             bool mayAttackWhileMoving = stationaryStyle || ShadowRunTimer > 0f;
             if (currentTarget != null && autoTimer <= 0f && !dashing && (!moving || mayAttackWhileMoving))

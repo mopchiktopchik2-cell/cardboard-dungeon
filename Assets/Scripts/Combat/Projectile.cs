@@ -29,6 +29,12 @@ public class Projectile : MonoBehaviour
     private Enemy homingTarget;
     private readonly HashSet<Enemy> hit = new HashSet<Enemy>();
 
+    /// <summary>Урон по площади для взрывных снарядов, включая попадание в стену.</summary>
+    public static float SplashDamage(float dmg)
+    {
+        return dmg * 0.8f;
+    }
+
     public static void Player(Vector2 pos, Vector2 direction, float dmg, float spd, string sprite, Color color,
         float scale = 1f, int pierceCount = 0, float aoeRadius = 0f, bool isCrit = false, bool slows = false,
         bool poisons = false, bool homes = false, float lifetime = 2.2f)
@@ -249,7 +255,15 @@ public class Projectile : MonoBehaviour
         {
             Game.I.Fx.Sprite(spriteName, transform.position, scale * 0.7f, 0.16f,
                 new Color(tint.r, tint.g, tint.b, 0.55f), 1620);
-            Game.I.Audio.Play("sfx_hit", 0.22f, 1.25f);
+            if (!enemyTeam && aoe > 0f)
+            {
+                Game.I.Fx.Explosion(transform.position, aoe, tint);
+                Game.I.Rooms.DamageEnemies(transform.position, aoe, SplashDamage(damage), crit);
+            }
+            else
+            {
+                Game.I.Audio.Play("sfx_hit", 0.22f, 1.25f);
+            }
         }
         Destroy(gameObject);
     }
@@ -266,7 +280,7 @@ public class Projectile : MonoBehaviour
         if (aoe > 0f)
         {
             Game.I.Fx.Explosion(transform.position, aoe, tint);
-            Game.I.Rooms.DamageEnemies(transform.position, aoe, damage * 0.8f, crit);
+            Game.I.Rooms.DamageEnemies(transform.position, aoe, SplashDamage(damage), crit);
         }
         else
         {

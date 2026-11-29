@@ -118,6 +118,14 @@ public class RoomManager : MonoBehaviour
         AddQuad(new Vector3(0f, 0f, 0f), new Vector2(17.9f, 9.1f), A(theme.FogA, 0.065f), -1995, 0f);
         AddQuad(new Vector3(0f, 2.9f, 0f), new Vector2(17.9f, 3.4f), A(theme.Torch, 0.022f), -1994, 0f);
 
+        // Заметный реализм: тёплый направленный свет сверху-слева и AO по краям арены.
+        AddOverlay("fx_ao", Vector3.zero, new Vector2(19.2f, 10.4f), new Color(0.07f, 0.05f, 0.08f, 0.72f), -1987);
+        AddOverlay("fx_light_soft", new Vector3(-4.4f, 3.0f, 0f), new Vector2(13.5f, 8.6f),
+            new Color(1f, 0.94f, 0.82f, 0.58f), -1986, -18f);
+        // Свет поверх актёров, но ниже телеграфов и боевых эффектов.
+        AddOverlay("fx_light_soft", new Vector3(-3.6f, 2.2f, 0f), new Vector2(16.5f, 10.2f),
+            new Color(1f, 0.95f, 0.86f, 0.16f), 1400, -12f);
+
         // Мягкая тень по краям арены, но без полного затемнения текстур.
         AddQuad(new Vector3(0f, 3.9f, 0f), new Vector2(18.4f, 1.35f), new Color(0.01f, 0.02f, 0.05f, 0.18f), -1988, 0f);
         AddQuad(new Vector3(0f, -3.9f, 0f), new Vector2(18.4f, 1.35f), new Color(0.01f, 0.02f, 0.05f, 0.16f), -1988, 0f);
@@ -206,6 +214,22 @@ public class RoomManager : MonoBehaviour
         sr.color = color;
         sr.sortingOrder = order;
         go.transform.localScale = new Vector3(size.x / 0.042f, size.y / 0.042f, 1f);
+        return sr;
+    }
+
+    private SpriteRenderer AddOverlay(string sprite, Vector3 pos, Vector2 size, Color color, int order, float rotation = 0f)
+    {
+        var go = new GameObject("overlay_" + sprite);
+        go.transform.SetParent(Root, false);
+        go.transform.position = pos;
+        go.transform.rotation = Quaternion.Euler(0f, 0f, rotation);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = Game.I.Art.World(sprite);
+        sr.color = color;
+        sr.sortingOrder = order;
+        float w = Mathf.Max(0.01f, sr.sprite.bounds.size.x);
+        float h = Mathf.Max(0.01f, sr.sprite.bounds.size.y);
+        go.transform.localScale = new Vector3(size.x / w, size.y / h, 1f);
         return sr;
     }
 
@@ -943,19 +967,26 @@ public class RoomManager : MonoBehaviour
     public Enemy NearestEnemy(Vector3 pos, float maxRange)
     {
         Enemy best = null;
+        Enemy bestPriority = null;
         float bestD = maxRange;
+        float bestPriorityD = maxRange;
         for (int i = 0; i < Enemies.Count; i++)
         {
             var e = Enemies[i];
             if (e == null || e.Dead) continue;
             float d = Vector2.Distance(pos, e.transform.position);
+            if ((e.Def.Kind == EnemyKind.Wraith || e.Def.Kind == EnemyKind.PlagueDoctor) && d < bestPriorityD)
+            {
+                bestPriorityD = d;
+                bestPriority = e;
+            }
             if (d < bestD)
             {
                 bestD = d;
                 best = e;
             }
         }
-        return best;
+        return bestPriority != null ? bestPriority : best;
     }
 
     public List<Enemy> NearestEnemies(Vector3 pos, float maxRange, int count)
