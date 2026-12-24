@@ -1,6 +1,6 @@
 # Картонное подземелье
 
-**[Скачать для Windows x64](https://github.com/mopchiktopchik2-cell/cardboard-dungeon/releases/download/v2.2.0/CardboardDungeon-2.2.0-win64.zip)** · [Релиз v2.2.0](https://github.com/mopchiktopchik2-cell/cardboard-dungeon/releases/tag/v2.2.0)
+**[Скачать для Windows x64](https://github.com/mopchiktopchik2-cell/cardboard-dungeon/releases/download/v2.2.0/CardboardDungeon-2.2.0-win64.zip)** · **[Скачать для Mac с чипом Apple M](https://github.com/mopchiktopchik2-cell/cardboard-dungeon/releases/download/v2.2.0/CardboardDungeon-2.2.0-macOS-arm64.zip)** · [Релиз v2.2.0](https://github.com/mopchiktopchik2-cell/cardboard-dungeon/releases/tag/v2.2.0)
 
 Рогалик с видом сверху, где бумажные герои прорываются через картонное подземелье. Герой атакует сам. Вы выбираете цель, уклоняетесь от ударов и соединяете навыки в комбинации.
 
@@ -8,11 +8,13 @@
 
 ## 2.2.0 • Вместе глубже
 
-Распакуйте архив целиком, откройте папку `Win64-2.2.0` и запустите `CardboardDungeon.exe`. Оставьте папку `CardboardDungeon_Data` и остальные файлы рядом с программой. При сборке в Unity путь к игре — `Build/CardboardDungeon.exe`. Для первого боя выберите «Подземелья» → «Костяной склеп» → «Спуститься». Маг может заморозить цель клавишей 2 и разбить её огнём клавишей 1. Рывок в пунктир в левом верхнем углу открывает тайник.
+[Установка на Windows и macOS](#скачать)
+
+Для первого боя выберите «Подземелья» → «Костяной склеп» → «Спуститься». Маг может заморозить цель клавишей 2 и разбить её огнём клавишей 1. Рывок в пунктир в левом верхнем углу открывает тайник.
 
 - «Герои» позволяет выбрать один из восьми классов. Оригамист доступен сразу. Восстановите таверну за 10 обрезков, чтобы открыть ещё четыре класса.
 - В «Разломе» есть два пути. «Классика» сохраняет прежнюю генерацию, «Живая книга» предлагает развилки и четырёх стражей. Победа над прежним боссом последнего подземелья кампании вызывает Руку создателя.
-- «Вдвоём» запускает локальную кампанию Windows. Первый игрок выбирает героя, перки и реликвии. Второй играет за рейнджера с автоматическим усилением после каждой комнаты. Встаньте рядом с павшим союзником на 1,4 с для воскрешения.
+- «Вдвоём» запускает локальную кампанию на Windows и macOS. Первый игрок выбирает героя, перки и реликвии. Второй играет за рейнджера с автоматическим усилением после каждой комнаты. Встаньте рядом с павшим союзником на 1,4 с для воскрешения.
 
 [Механики, баланс и протокол проверок](docs/implementation-status.md) · [Модели в игре](docs/cast-2.2.png) · [Предложение по сетевому режиму](docs/network-proposal.md)
 
@@ -102,6 +104,18 @@
 - **Баланс.** Вампиризм даёт +3% за перк с потолком 12%, лечение от него ограничено, а щит и заморозка стали заметно слабее и требуют более аккуратного использования.
 
 ## Скачать
+
+### macOS • Apple Silicon
+
+**[Скачать для Mac с чипом Apple M](https://github.com/mopchiktopchik2-cell/cardboard-dungeon/releases/download/v2.2.0/CardboardDungeon-2.2.0-macOS-arm64.zip)** · 35,4 МиБ
+
+Требуется macOS 12 или новее и процессор Apple Silicon. Распакуйте ZIP в Finder, перенесите `CardboardDungeon.app` в «Программы» и откройте приложение.
+
+Сборка ARM64 создана в Unity на Windows. На физическом Mac запуск пока не проверен. Приложение не подписано сертификатом Developer ID и не прошло нотариальное заверение Apple, поэтому macOS может заблокировать открытие. [Справка Apple](https://support.apple.com/ru-ru/102445)
+
+SHA-256 архива для Mac — `ba9cce4edd4958ac8c50f7fd41d746c5a0cffaf84b356e81e958b370f0b2a698`
+
+### Windows x64
 
 **[Скачать для Windows x64](https://github.com/mopchiktopchik2-cell/cardboard-dungeon/releases/download/v2.2.0/CardboardDungeon-2.2.0-win64.zip)** · 43,3 МиБ · [Копия в репозитории](release/CardboardDungeon-2.2.0-win64.zip)
 
@@ -230,7 +244,20 @@ Build\qa\CardboardDungeonQA.exe -qa -qaMenuPages -qaShots=C:\shots
 
 Проверяются данные контента, иконки, спрайты, шрифты, аудио, сложность, дроп, классовые ограничения навыков, настройки экрана, бесконечный режим и базовый баланс. На версии 2.2.0 пройдено 6200 проверок без ошибок.
 
-### Релизный архив
+### Сборка для Mac с процессором Apple M
+
+Установите Mac Build Support (Mono) для Unity 6000.6.6f1. Переключите цель сборки на macOS и выберите **Cardboard → Build macOS (Apple Silicon)**. Для запуска из PowerShell подойдёт и пакетный режим из корня проекта.
+
+```powershell
+$unity = "C:\Program Files\Unity\Hub\Editor\6000.6.6f1\Editor\Unity.exe"
+& $unity -batchmode -nographics -quit -projectPath $PWD -buildTarget StandaloneOSX -executeMethod Cardboard.EditorTools.ProjectSetup.BuildMacAppleSilicon -logFile mac.log | Out-Null
+if ($LASTEXITCODE) { throw 'Проверьте mac.log' }
+python tools/package_mac.py
+```
+
+Приложение появится в `Build/Mac`, архив в `dist`. Скрипт на Python 3 проверяет архитектуру, ресурсы и права исполняемых файлов внутри ZIP. Для проверки подписи на Mac используйте `codesign --verify --deep --strict --verbose=2 Build/Mac/CardboardDungeon.app`.
+
+### Релизный архив Windows
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\package_release.ps1

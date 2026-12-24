@@ -609,7 +609,7 @@ public partial class UIRoot : MonoBehaviour
             ToggleHelp, 16, false);
         MakeButton(menuRoot, "НАСТРОЙКИ", new Vector2(85f, -338f), new Vector2(160f, 46f),
             ShowSettings, 16, false);
-        #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        #if UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || UNITY_EDITOR_WIN || UNITY_EDITOR_OSX
         MakeButton(menuRoot,"ВДВОЁМ",new Vector2(430,-338),new Vector2(160,46),()=>Game.I.StartParty(),16,false);
         #endif
         MakeButton(menuRoot, "ВЫЙТИ", new Vector2(255f, -338f), new Vector2(160f, 46f),

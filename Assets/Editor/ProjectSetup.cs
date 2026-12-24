@@ -64,6 +64,49 @@ namespace Cardboard.EditorTools
             if(report.summary.result!=BuildResult.Succeeded) throw new Exception("WebGL build failed");
         }
 
+        [MenuItem("Cardboard/Build macOS (Apple Silicon)")]
+        public static void BuildMacAppleSilicon()
+        {
+            const BuildTarget target = BuildTarget.StandaloneOSX;
+            const int arm64 = 1;
+            const string app = "Build/Mac/CardboardDungeon.app";
+            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, target))
+                throw new InvalidOperationException("Install Mac Build Support (Mono) for this editor.");
+            if (EditorUserBuildSettings.activeBuildTarget != target)
+                throw new InvalidOperationException("Switch to macOS or launch Unity with -buildTarget StandaloneOSX.");
+
+            Setup();
+            var standalone = NamedBuildTarget.Standalone;
+            int previousArchitecture = PlayerSettings.GetArchitecture(standalone);
+            var previousIcons = PlayerSettings.GetIcons(standalone, IconKind.Application);
+            try
+            {
+                PlayerSettings.SetArchitecture(standalone, arm64);
+                var wizard = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Art/wizard.png");
+                var sizes = PlayerSettings.GetIconSizes(standalone, IconKind.Application);
+                if (wizard != null && sizes.Length > 0)
+                    PlayerSettings.SetIcons(standalone, Array.ConvertAll(sizes, _ => wizard), IconKind.Application);
+                Directory.CreateDirectory("Build/Mac");
+                var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                {
+                    scenes = new[] { ScenePath },
+                    locationPathName = app,
+                    target = target,
+                    subtarget = (int)StandaloneBuildSubtarget.Player,
+                    options = BuildOptions.None
+                });
+                if (report.summary.result != BuildResult.Succeeded)
+                    throw new Exception("macOS build failed: " + report.summary.result);
+                Debug.Log("[Cardboard] macOS ARM64 build OK: " + report.summary.outputPath +
+                          " size=" + report.summary.totalSize);
+            }
+            finally
+            {
+                PlayerSettings.SetArchitecture(standalone, previousArchitecture);
+                PlayerSettings.SetIcons(standalone, previousIcons, IconKind.Application);
+            }
+        }
+
         public static void BuildWindows()
         {
             Setup();
