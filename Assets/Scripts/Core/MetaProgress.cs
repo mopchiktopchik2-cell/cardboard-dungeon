@@ -28,7 +28,7 @@ public static class MetaProgress
     public const string ArmorKey = "v12_armor";
     public const string CharmKey = "v12_charm";
     public const string SaveVersionKey = "v12_save_version";
-    private const int SaveVersion = 1;
+    private const int SaveVersion = 2;
 
     private static bool loaded;
     private static HashSet<string> owned;
@@ -40,7 +40,7 @@ public static class MetaProgress
         {
             Load();
             int raw = PlayerPrefs.GetInt(ClassKey, (int)HeroClass.Mage);
-            if (raw < 0 || raw > 2) raw = 0;
+            if (raw < 0 || raw >= Data.HeroClasses.Count) raw = 0;
             return (HeroClass)raw;
         }
         set
@@ -76,7 +76,7 @@ public static class MetaProgress
     {
         if (loaded) return;
         loaded = true;
-        if (!PlayerPrefs.HasKey(SaveVersionKey)) PlayerPrefs.SetInt(SaveVersionKey, SaveVersion);
+        if (PlayerPrefs.GetInt(SaveVersionKey,0)<SaveVersion) PlayerPrefs.SetInt(SaveVersionKey, SaveVersion);
         owned = new HashSet<string>();
         equipped = new Dictionary<EquipSlot, string>();
         string raw = PlayerPrefs.GetString(OwnedKey, "");
@@ -328,6 +328,9 @@ public static class MetaProgress
         PlayerPrefs.DeleteKey(WeaponKey);
         PlayerPrefs.DeleteKey(ArmorKey);
         PlayerPrefs.DeleteKey(CharmKey);
+        PlayerPrefs.DeleteKey("paper_best_score");
+        PlayerPrefs.DeleteKey("book_itinerary");
+        Village.Reset();
         PlayerPrefs.DeleteKey("best_room");
         PlayerPrefs.DeleteKey("best_kills");
         PlayerPrefs.DeleteKey("endless_best_room");

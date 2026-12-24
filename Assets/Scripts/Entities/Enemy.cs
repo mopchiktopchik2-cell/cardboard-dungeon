@@ -5,6 +5,9 @@ using UnityEngine;
 public class Enemy : MonoBehaviour
 {
     public EnemyDef Def;
+    public bool StaticTarget;
+    public float ExposedUntil;
+    public float WetUntil;
     public float Hp;
     public float MaxHp;
     public float Damage;
@@ -44,6 +47,13 @@ public class Enemy : MonoBehaviour
     private float dotDps;
     private float dotTick;
     private float freezeTimer;
+    public bool Thaw()
+    {
+        if (Dead || freezeTimer <= 0) return false;
+        freezeTimer = 0;
+        Visual.SetTint(Color.white);
+        return true;
+    }
     private float freezeTick;
     private float freezeTickDamage;
     private float avoidTimer;
@@ -185,6 +195,7 @@ public class Enemy : MonoBehaviour
                 UpdateBar();
             }
         }
+        if(StaticTarget) { UpdateBar(); return; }
         if (contactCd > 0f) contactCd -= dt;
         if (dotTimer > 0f) Visual.SetTint(new Color(0.7f, 1f, 0.66f));
         else if (slowTimer > 0f) Visual.SetTint(new Color(0.75f, 0.9f, 1f));
@@ -196,7 +207,7 @@ public class Enemy : MonoBehaviour
             transform.position = Game.I.Rooms.Move(transform.position, knockback * dt, radius);
         }
 
-        var player = Game.I.Player;
+        var player = Game.I.Closest(transform.position);
         if (player == null || player.Dead) return;
         Vector2 myPos = transform.position;
         Vector2 toPlayer = (Vector2)player.transform.position - myPos;
@@ -214,6 +225,29 @@ public class Enemy : MonoBehaviour
             return;
         }
 
+        var goal=Game.I.Rooms.Protected;
+        if(goal!=null && !casting && !dashing && !winding && (Def.Kind!=EnemyKind.Skeleton || dist>3))
+        {
+            Vector2 v=(Vector2)goal.position-myPos;
+            if(v.magnitude>.82f) MoveDir(v,Def.Speed,dt);
+            Separate(dt);
+            UpdateBar();
+            return;
+        }
+        var lure=player.Skills.Lure;
+        if(!Boss && !MiniBoss && !dashing && !winding && lure!=null && Vector2.Distance(myPos,lure.position)<6)
+        {
+            Vector2 toward=(Vector2)lure.position-myPos;
+            if(toward.magnitude>.95f) MoveDir(toward,Def.Speed,dt);
+            else if(attackCd<=0)
+            {
+                attackCd=.8f;
+                Game.I.Fx.Slash(lure.position+Vector3.up*.5f,toward.normalized);
+            }
+            Separate(dt);
+            UpdateBar();
+            return;
+        }
         switch (Def.Kind)
         {
             case EnemyKind.Imp:
@@ -501,7 +535,7 @@ public class Enemy : MonoBehaviour
             if (!hit && Vector2.Distance(transform.position, player.transform.position) < 0.95f)
             {
                 hit = true;
-                if (player.Invuln <= 0f)
+                if (!player.Evaded())
                 {
                     player.TakeDamage(Damage * 1.35f, transform.position, false, false, this);
                     player.Stun(1.15f);
@@ -539,7 +573,7 @@ public class Enemy : MonoBehaviour
         casting = true;
         Visual.Walking = false;
         Vector2 p = Game.I.Rooms.RandomArenaPoint(1.8f);
-        if (Vector2.Distance(p, Game.I.Player.transform.position) < 2.4f)
+        if (Vector2.Distance(p, Game.I.Closest(p).transform.position) < 2.4f)
         {
             p = Game.I.Rooms.RandomArenaPoint(2.2f);
         }
@@ -567,7 +601,7 @@ public class Enemy : MonoBehaviour
         Visual.SpawnPop(0.3f);
         Game.I.Fx.Explosion(transform.position, 1.1f, new Color(0.4f, 0.8f, 1f));
         Vector2 origin = (Vector2)transform.position + Vector2.up * 0.8f;
-        Vector2 baseDir = ((Vector2)Game.I.Player.transform.position + Vector2.up * 0.55f - origin).normalized;
+        Vector2 baseDir = ((Vector2)Game.I.Closest(origin).transform.position + Vector2.up * 0.55f - origin).normalized;
         for (int i = -1; i <= 1; i++)
         {
             Projectile.Enemy(origin, Rotate(baseDir, i * 13f), Damage * 0.62f * hazardScale, 7.8f,
@@ -848,7 +882,7 @@ public class Enemy : MonoBehaviour
         Game.I.Audio.Play("sfx_hit", 0.45f, 1.35f);
         // Урон только в момент приземления, а не во время разбега или полёта.
         if (Vector2.Distance(transform.position, player.transform.position) < 1.2f &&
-            player.Invuln <= 0f && !player.Dead)
+            !player.Evaded() && !player.Dead)
         {
             player.TakeDamage(Damage * 1.25f, transform.position, false, false, this);
         }
@@ -900,6 +934,13 @@ public class Enemy : MonoBehaviour
         {
             player.TakeDamage(Damage, pos, false, false, this);
         }
+        if(Boss && Game.I.Effects)
+        {
+            Game.I.SlowCombat(.42f);
+            Game.I.Audio.Play("sfx_rip",1,.75f);
+            Game.I.Fx.Burst("white",transform.position+Vector3.up,26,4,.85f,32,Pal.Gold);
+        }
+        Game.I.Fx.Burst("white",transform.position,6,2,.48f,15,new Color(.8f,.59f,.35f),780);
         Game.I.Run.OnKill(this);
         Game.I.Rooms.NotifyKilled(this);
         Visual.DeathAnim(Vector2.right, 0.35f);
@@ -938,7 +979,7 @@ public class Enemy : MonoBehaviour
         Game.I.Fx.Explosion(impact, 2.3f, new Color(1f, 0.42f, 0.28f));
         Game.I.Shake(0.25f, 0.42f);
         Game.I.Audio.Play("sfx_explosion", 0.7f);
-        if (Vector2.Distance(player.transform.position, impact) < 2.35f && player.Invuln <= 0f)
+        if (Vector2.Distance(player.transform.position, impact) < 2.35f && !player.Evaded())
         {
             player.TakeDamage(Damage * 1.65f, impact, false, false, this);
             player.Stun(0.7f);
@@ -1273,7 +1314,7 @@ public class Enemy : MonoBehaviour
         Game.I.Fx.Explosion(p, 1.3f, new Color(0.8f, 0.55f, 0.95f));
         Game.I.Audio.Play("sfx_poison", 0.55f, 0.95f);
         Hazard.Poison(p, 1.25f, Damage * 0.35f, 5.2f, false);
-        var player = Game.I.Player;
+        var player = Game.I.Closest(transform.position);
         if (player != null && !player.Dead &&
             Vector2.Distance(player.transform.position, p) < 1.5f)
         {
@@ -1304,9 +1345,8 @@ public class Enemy : MonoBehaviour
         if (!CanAct()) yield break;
         Hazard.Poison(p, 1.5f, Damage * 0.45f, 5f, false);
         Game.I.Fx.Explosion(p, 1.5f, new Color(0.5f, 0.85f, 0.35f));
-        var player = Game.I.Player;
-        if (player != null && !player.Dead && player.Invuln <= 0f &&
-            Vector2.Distance(player.transform.position, p) < 1.6f)
+        var player = Game.I.Closest(transform.position);
+        if (player != null && !player.Dead && Vector2.Distance(player.transform.position, p) < 1.6f && !player.Evaded())
         {
             player.TakeDamage(damage, p);
         }
@@ -1325,8 +1365,7 @@ public class Enemy : MonoBehaviour
             if (!CanAct()) yield break;
             Game.I.Fx.Explosion(transform.position, radius, new Color(1f, 0.5f, 0.35f));
             Game.I.Shake(0.25f, 0.35f);
-            if (player != null && !player.Dead && player.Invuln <= 0f &&
-                Vector2.Distance(player.transform.position, transform.position) < radius + 0.4f)
+            if (player != null && !player.Dead && Vector2.Distance(player.transform.position, transform.position) < radius + 0.4f && !player.Evaded())
             {
                 player.TakeDamage(Damage * 1.25f, transform.position, false, false, this);
             }
@@ -1375,7 +1414,7 @@ public class Enemy : MonoBehaviour
         Game.I.Fx.Line(origin, target, new Color(0.9f, 0.6f, 1f, 1f), 0.34f, 0.32f);
         Game.I.Fx.Explosion(target, 1f, new Color(0.75f, 0.4f, 1f));
         Game.I.Audio.Play("sfx_lightning", 0.65f, 0.8f);
-        var p = Game.I.Player;
+        var p = Game.I.Closest(transform.position);
         if (p != null && !p.Dead)
         {
             Vector2 pp = (Vector2)p.transform.position + Vector2.up * 0.5f;
@@ -1405,9 +1444,10 @@ public class Enemy : MonoBehaviour
         Vector3 center = new Vector3(p.x, p.y, 0f);
         Game.I.Fx.Explosion(center, 1.55f, new Color(1f, 0.5f, 0.25f));
         Game.I.Audio.Play("sfx_explosion", 0.55f);
-        if (!Game.I.Player.Dead && Vector2.Distance(Game.I.Player.transform.position, p) < 1.65f)
+        var victim=Game.I.Closest(p);
+        if (!victim.Dead && Vector2.Distance(victim.transform.position, p) < 1.65f)
         {
-            Game.I.Player.TakeDamage(damage, p);
+            victim.TakeDamage(damage,p);
         }
     }
 
@@ -1548,13 +1588,15 @@ public class Enemy : MonoBehaviour
         bool trueDamage = false)
     {
         if (Dead) return;
-        if (!trueDamage && Def.Kind == EnemyKind.Guard) amount *= 0.68f;
-        if (!trueDamage && Def.Kind == EnemyKind.Executioner) amount *= 0.86f;
+        if(Time.time<ExposedUntil) amount*=1.5f;
+        if(!trueDamage && Time.time<WetUntil) amount*=1.28f;
+        else if (!trueDamage && Def.Kind == EnemyKind.Guard) amount *= 0.68f;
+        else if (!trueDamage && Def.Kind == EnemyKind.Executioner) amount *= 0.86f;
         Hp -= amount;
         if (playerSource)
         {
             Game.I.Run.DamageDealt += amount;
-            Game.I.Player.KillHeal(amount);
+            Game.I.Closest(source).KillHeal(amount);
         }
         if (Bar != null && !BarVisible()) SetBar(true);
         if (trueDamage)
@@ -1570,10 +1612,11 @@ public class Enemy : MonoBehaviour
             Game.I.Fx.FloatingText(transform.position + Vector3.up * (1.5f * Visual.SpriteScale),
                 Mathf.RoundToInt(amount).ToString(), crit ? new Color(1f, 0.85f, 0.35f) : Pal.Cream,
                 crit ? 1.35f : 0.9f, crit);
-            if (playerSource && !crit) Game.I.Hitstop(0.012f);
+            if(playerSource && (crit || amount>=32)) Game.I.Hitstop(.05f);
             knockback += (Vector2)(transform.position - (Vector3)source).normalized * 1.6f;
             Game.I.Audio.Play("sfx_enemy_hit", 0.35f, 1.1f, 0.08f);
         }
+        if(playerSource && !trueDamage && Hp>0) Game.I.Run.Relics.Share(this,amount);
         if (Hp <= 0f)
         {
             Die(source);
@@ -1607,7 +1650,8 @@ public class Enemy : MonoBehaviour
         StopAllCoroutines();
         Vector2 dir = (Vector2)transform.position - source;
         Visual.Walking = false;
-        Visual.DeathAnim(dir, Boss ? 1.2f : MiniBoss ? 0.9f : 0.55f);
+        if (Boss && Game.I.Effects) Visual.TearApart();
+        else Visual.DeathAnim(dir, Boss ? 1.2f : MiniBoss ? 0.9f : 0.55f);
         if (Bar != null) Bar.SetVisible(false);
         Game.I.Run.OnKill(this);
         Game.I.Rooms.NotifyKilled(this);

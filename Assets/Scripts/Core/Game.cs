@@ -15,7 +15,7 @@ public enum GameState
     Victory
 }
 
-public class Game : MonoBehaviour
+public partial class Game : MonoBehaviour
 {
     public static Game I;
 
@@ -35,7 +35,9 @@ public class Game : MonoBehaviour
     public bool Transitioning;
 
     private Coroutine flow;
-    private Coroutine hitstop;
+    private float slowEnd, impactEnd, nextImpact;
+    private int effectRoom;
+    public bool Effects=true;
     private int auditPassed;
     private int auditFailed;
     private bool shopSkillChoice;
@@ -95,7 +97,14 @@ public class Game : MonoBehaviour
         Debug.Log("[Cardboard] Boot complete");
         ToMenu();
         StartCoroutine(NotifyReadyRoutine());
-        if (QA && HasArg("-qaEquip")) StartCoroutine(QaEquipShot());
+        if (QA && HasArg("-qaLayout")) StartCoroutine(QaLayout());
+        else if (QA && HasArg("-qaDuo")) StartCoroutine(QaParty());
+        else if (QA && HasArg("-qaSchools")) StartCoroutine(QaSchools());
+        else if (QA && HasArg("-qaBook")) StartCoroutine(QaBook());
+        else if (QA && HasArg("-qaDepth")) StartCoroutine(QaDepth());
+        else if (QA && HasArg("-qaRuns")) StartCoroutine(QaRuns());
+        else if (QA && HasArg("-qaPaper")) StartCoroutine(QaPaper());
+        else if (QA && HasArg("-qaEquip")) StartCoroutine(QaEquipShot());
         else if (QA && HasArg("-qaSettingsShot")) StartCoroutine(QaSettingsShot());
         else if (QA && HasArg("-qaMenuPages")) StartCoroutine(QaMenuPages());
         else if (QA && HasArg("-qaClassLock")) StartCoroutine(QaClassLock());
@@ -260,6 +269,7 @@ public class Game : MonoBehaviour
     private void AdvanceQaChoice()
     {
         if (UI == null) return;
+        if(UI.CustomChoice) { UI.SelectCustom(0); return; }
         if (UI.RestScreenOpen)
         {
             ChooseRest(true);
@@ -277,11 +287,39 @@ public class Game : MonoBehaviour
         }
     }
 
-    private IEnumerator QaShot(string dir, string name)
+    private IEnumerator QaShot(string dir, string name, int width=0, int height=0)
     {
         string path = Path.Combine(dir, name + ".png");
-        ScreenCapture.CaptureScreenshot(path);
-        yield return new WaitForSecondsRealtime(0.8f);
+        yield return new WaitForEndOfFrame();
+        var cam=Cam.Cam;
+        var canvas=UI.Canvas;
+        int oldOrder=canvas.sortingOrder;
+        var old=RenderTexture.active;
+        var rt=RenderTexture.GetTemporary(width>0?width:Screen.width,height>0?height:Screen.height,24);
+        var tex=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
+        try
+        {
+            cam.targetTexture=rt;
+            canvas.renderMode=RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera=cam;
+            canvas.planeDistance=1;
+            canvas.sortingOrder=30000;
+            Canvas.ForceUpdateCanvases();
+            cam.Render();
+            RenderTexture.active=rt;
+            tex.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
+            tex.Apply();
+            File.WriteAllBytes(Path.GetFullPath(path),tex.EncodeToPNG());
+        }
+        finally
+        {
+            canvas.sortingOrder=oldOrder;
+            canvas.renderMode=RenderMode.ScreenSpaceOverlay;
+            cam.targetTexture=null;
+            RenderTexture.active=old;
+            RenderTexture.ReleaseTemporary(rt);
+            Destroy(tex);
+        }
     }
 
     private IEnumerator QaEquipShot()
@@ -479,6 +517,7 @@ public class Game : MonoBehaviour
                 yield return new WaitForSecondsRealtime(0.25f);
             }
             yield return QaWaitFor(() => State == GameState.Perk, 8f);
+            while(UI.CustomChoice) UI.SelectCustom(0);
             EndlessCheck("endless shop opens", State == GameState.Perk && UI.ShopOpen);
             if (State != GameState.Perk || !UI.ShopOpen) break;
 
@@ -784,6 +823,7 @@ public class Game : MonoBehaviour
 
     private void Update()
     {
+        PartyUpdate();
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             if (UI.SettingsOpen)
@@ -842,7 +882,7 @@ public class Game : MonoBehaviour
             }
             if (State == GameState.Menu && Input.GetKeyDown(KeyCode.F7))
             {
-                int next = ((int)MetaProgress.SelectedClass + 1) % 3;
+                int next = ((int)MetaProgress.SelectedClass + 1) % Data.HeroClasses.Count;
                 UI.SelectClass((HeroClass)next);
             }
             if (State == GameState.Combat && Input.GetKeyDown(KeyCode.F8))
@@ -888,6 +928,7 @@ public class Game : MonoBehaviour
 
     public void ToMenu()
     {
+        StopParty();
         StopFlow();
         if (Rooms != null) Rooms.CancelPendingVictory();
         Time.timeScale = 1f;
@@ -930,7 +971,7 @@ public class Game : MonoBehaviour
         flow = StartCoroutine(BeginRoom(0, true));
     }
 
-    public void StartEndlessRun()
+    public void StartEndlessRun(bool book=false)
     {
         StopFlow();
         if (Rooms != null) Rooms.CancelPendingVictory();
@@ -941,6 +982,11 @@ public class Game : MonoBehaviour
         UI.HidePause();
         UI.ShowHud();
         Run.StartRun(true);
+        if(book)
+        {
+            Run.Route=new BookRoute(Run.EndlessSeed);
+            Run.Route.Set(0,Chapter.Fight);
+        }
         Audio.Music("music_combat", 0.8f);
         flow = StartCoroutine(BeginRoom(0, true));
     }
@@ -953,6 +999,8 @@ public class Game : MonoBehaviour
         int index = Data.Dungeons.FindIndex(d => d.Id == next.Id);
         if (index < 0) return;
         MetaProgress.SelectedDungeonId = next.Id;
+        StartCoroutine(UI.TurnPage());
+        Audio.Play("sfx_rip");
         Time.timeScale = 1f;
         UI.HideEnd();
         UI.HidePause();
@@ -963,6 +1011,7 @@ public class Game : MonoBehaviour
 
     public void RestartRun()
     {
+        if(Party) { StartParty(); return; }
         StopFlow();
         if (Rooms != null) Rooms.CancelPendingVictory();
         shopSkillChoice = false;
@@ -973,6 +1022,8 @@ public class Game : MonoBehaviour
         UI.HideSkills();
         UI.HideRest();
         UI.ShowHud();
+        if(Run.Training) { Train(); return; }
+        if(Run?.Route!=null) { StartEndlessRun(true); return; }
         bool endless = Run != null && Run.Endless;
         Run.StartRun(endless);
         Audio.Music("music_combat", 0.6f);
@@ -1026,6 +1077,8 @@ public class Game : MonoBehaviour
     public void OnRoomCleared()
     {
         if (State != GameState.Combat) return;
+        if(Wiped) return;
+        Rally();
         State = GameState.Clear;
         Rooms.CloseCombat();
         Run.OnRoomCleared();
@@ -1040,12 +1093,15 @@ public class Game : MonoBehaviour
         {
             yield break;
         }
-        if (Run.Endless)
-        {
-            OfferEndlessShop();
-            yield break;
-        }
-        OfferPerks("ВЫБЕРИ ПЕРК");
+        if(Rooms.CurrentRoom.Type==RoomType.Elite) Run.Relics.Offer();
+        else AfterElite();
+    }
+
+    public void AfterElite()
+    {
+        if(Run.Route!=null && !Run.IsBossRoom(Run.RoomIndex)) ContinueAfterChoice();
+        else if(Run.Endless) OfferEndlessShop();
+        else OfferPerks("ВЫБЕРИ ПЕРК");
     }
 
     public void OfferEndlessShop()
@@ -1182,6 +1238,7 @@ public class Game : MonoBehaviour
         if (heal)
         {
             Player.Heal(Player.Stats.maxHp * 0.28f);
+            if(Party) Partner.Heal(Partner.Stats.maxHp*.28f);
             Fx.Heal(Player.transform.position);
             Audio.Play("sfx_heal", 0.8f);
             ContinueAfterChoice();
@@ -1222,6 +1279,11 @@ public class Game : MonoBehaviour
         UI.HideSkills();
         UI.HideRest();
         UI.HideShop();
+        if(Run.Route!=null && Run.RoomIndex+1<Run.RoomCount)
+        {
+            Run.Route.Choose(Run.RoomIndex+1,()=>{ Time.timeScale=1; flow=StartCoroutine(TransitionToNextRoom()); });
+            return;
+        }
         flow = StartCoroutine(TransitionToNextRoom());
     }
 
@@ -1274,6 +1336,7 @@ public class Game : MonoBehaviour
         // После перехода герой получает передышку в 20% максимального запаса HP.
         float beforeHeal = Player.Stats.hp;
         Player.Heal(Player.Stats.maxHp * Data.RoomTransitionHeal);
+        if(Party) Partner.Heal(Partner.Stats.maxHp*Data.RoomTransitionHeal);
         bool healed = Player.Stats.hp > beforeHeal + 0.5f;
         if (healed) Fx.Heal(Player.transform.position + Vector3.up * 0.5f);
         Fx.Ring(Player.transform.position + Vector3.up * 0.5f,
@@ -1302,6 +1365,7 @@ public class Game : MonoBehaviour
         {
             Audio.Music("music_dungeon", 0.8f);
         }
+        if(Run.Route!=null && Run.Route.Enter()) yield break;
         Rooms.SpawnWave();
         if (bossRoom)
         {
@@ -1474,21 +1538,27 @@ public class Game : MonoBehaviour
 
     public void Hitstop(float duration)
     {
-        if (hitstop != null) StopCoroutine(hitstop);
-        hitstop = StartCoroutine(HitstopRoutine(duration));
+        if(!Effects || State!=GameState.Combat || Time.unscaledTime<nextImpact) return;
+        impactEnd=Time.unscaledTime+Mathf.Min(.06f,duration);
+        nextImpact=Time.unscaledTime+.17f;
     }
 
-    private IEnumerator HitstopRoutine(float duration)
+    public void SlowCombat(float seconds)
     {
-        if (State == GameState.Pause || State == GameState.Perk || State == GameState.Dead ||
-            State == GameState.Victory) yield break;
-        Time.timeScale = 0.04f;
-        yield return new WaitForSecondsRealtime(duration);
-        if (State != GameState.Pause && State != GameState.Perk && State != GameState.Dead &&
-            State != GameState.Victory)
+        if(Effects) slowEnd=Mathf.Max(slowEnd,Time.unscaledTime+seconds);
+    }
+
+    private void LateUpdate()
+    {
+        if(State!=GameState.Combat || Wiped || effectRoom!=Rooms.CombatToken)
         {
-            Time.timeScale = 1f;
+            if(Time.timeScale>0 && Time.timeScale<1) Time.timeScale=1;
+            effectRoom=Rooms.CombatToken; slowEnd=impactEnd=nextImpact=0;
+            return;
         }
+        if(Time.timeScale>0)
+            Time.timeScale=Effects && Time.unscaledTime<impactEnd ? .04f :
+                Effects && Time.unscaledTime<slowEnd ? .32f : 1f;
     }
 
     public IEnumerator WaitReal(float seconds)

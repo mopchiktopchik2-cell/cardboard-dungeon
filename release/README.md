@@ -1,14 +1,9 @@
-# Готовая сборка
+# Картонное подземелье v2.2.0 • Вместе глубже
 
-`CardboardDungeon_v1.6.2_win64.zip` — игра для Windows x64.
+[Скачать для Windows x64](https://github.com/mopchiktopchik2-cell/cardboard-dungeon/releases/download/v2.2.0/CardboardDungeon-2.2.0-win64.zip) · [Копия архива](CardboardDungeon-2.2.0-win64.zip)
 
-- Размер: 42 695 436 байт (40,7 МБ)
-- SHA256: `040FB480CDB15F7E25721F3739E8E2701BD944F96536911F09F682AFA9956853`
+Распакуйте архив целиком, откройте папку `Win64-2.2.0` и запустите `CardboardDungeon.exe`. Оставьте папку `CardboardDungeon_Data` и остальные файлы рядом с программой.
 
-## Запуск
+Размер — 45 427 981 байт. SHA-256 — `51AD503D02DEE42FD9C20286824CD83E258BE7B7AF4F0D2F68AC56E11E7647A8`
 
-1. Скачайте архив и распакуйте его целиком.
-2. Запустите `Запустить игру.bat` или `CardboardDungeon.exe`.
-3. Если Windows SmartScreen предупреждает, выберите «Подробнее» → «Выполнить в любом случае».
-
-Исходники и генераторы ассетов лежат в корне этого же репозитория.
+[Управление](../README.md#управление) · [Что изменилось](../CHANGELOG.md) · [Проверки и ограничения](../docs/implementation-status.md)

@@ -15,7 +15,32 @@ public class Projectile : MonoBehaviour
     private bool crit;
     private bool slow;
     private bool poison;
+    private bool rain, repeat;
+    private int jumps;
     private bool homing;
+    private bool shard;
+    private static int shards;
+    private void FireImpact()
+    {
+        if(enemyTeam || spriteName != "proj_fire") return;
+        Perforation.Tear(transform.position,aoe);
+        PaperArena.Ignite(transform.position,aoe);
+        if(!Game.I.Skills.Pair(0)) return;
+        foreach(var victim in Game.I.Rooms.EnemiesInRadius(transform.position,aoe+.55f))
+        {
+            if(!victim.Thaw()) continue;
+            Game.I.Skills.Trigger(0,victim.transform.position);
+            for(int i=0;i<8 && shards<CombatRules.MaxShards;i++)
+            {
+                Vector2 v=Quaternion.Euler(0,0,i*45)*Vector3.right;
+                var ice=Create(victim.transform.position+Vector3.up*.5f,v,damage*.32f,10,"proj_ice",Color.cyan,1.15f,.52f);
+                ice.hit.Add(victim);
+                ice.shard=true;
+                ice.slow=true;
+                shards++;
+            }
+        }
+    }
     private bool enemyPoison;
     private bool enemySlow;
     private string spriteName;
@@ -37,7 +62,7 @@ public class Projectile : MonoBehaviour
 
     public static void Player(Vector2 pos, Vector2 direction, float dmg, float spd, string sprite, Color color,
         float scale = 1f, int pierceCount = 0, float aoeRadius = 0f, bool isCrit = false, bool slows = false,
-        bool poisons = false, bool homes = false, float lifetime = 2.2f)
+        bool poisons = false, bool homes = false, float lifetime = 2.2f,bool rain=false,int jumps=0,bool repeat=false)
     {
         var p = Create(pos, direction, dmg, spd, sprite, color, scale, lifetime);
         p.pierce = pierceCount;
@@ -46,6 +71,7 @@ public class Projectile : MonoBehaviour
         p.slow = slows;
         p.poison = poisons;
         p.homing = homes;
+        p.rain=rain; p.jumps=jumps; p.repeat=repeat;
     }
 
     public static void Enemy(Vector2 pos, Vector2 direction, float dmg, float spd, string sprite, float scale = 1f,
@@ -118,7 +144,22 @@ public class Projectile : MonoBehaviour
 
     private void OnDisable()
     {
+        if(shard) { shards--; shard=false; }
         All.Remove(this);
+    }
+
+    public static bool Cut(Vector2 pos)
+    {
+        foreach(var shot in All)
+        {
+            if(!shot.enemyTeam || Vector2.Distance(pos,shot.transform.position)>3) continue;
+            Game.I.Fx.Slash(shot.transform.position,shot.dir);
+            Game.I.Audio.Play("sfx_rip");
+            shot.enabled=false;
+            Destroy(shot.gameObject);
+            return true;
+        }
+        return false;
     }
 
     public static void ClearAll()
@@ -192,10 +233,13 @@ public class Projectile : MonoBehaviour
         Vector2 from = transform.position;
         Vector2 to = from + dir * speed * dt;
         Rect arena = Game.I.Rooms.Arena;
+        if(enemyTeam && PaperArena.Blocks(to)) { ImpactObstacle(); return; }
         if (to.x < arena.xMin + 0.05f || to.x > arena.xMax - 0.05f ||
             to.y < arena.yMin + 0.05f || to.y > arena.yMax - 0.05f ||
             Game.I.Rooms.SegmentBlocked(from, to, radius))
         {
+            if(!enemyTeam) Perforation.Tear(to,.22f);
+            FireImpact();
             ImpactObstacle();
             return;
         }
@@ -212,10 +256,11 @@ public class Projectile : MonoBehaviour
 
         if (enemyTeam)
         {
-            var player = Game.I.Player;
+            var player = Game.I.Closest(transform.position);
             if (player != null && !player.Dead &&
                 Vector2.Distance(player.transform.position, transform.position) < radius + 0.32f)
             {
+                if(player.Evaded()) { Destroy(gameObject); return; }
                 player.TakeDamage(damage, transform.position);
                 if (enemyPoison) player.Poison(3.2f, 3.5f);
                 if (enemySlow) player.Webbed(2.8f, 0.5f);
@@ -270,7 +315,9 @@ public class Projectile : MonoBehaviour
 
     private void HitEnemy(Enemy e)
     {
+        FireImpact();
         hit.Add(e);
+        if(rain) Game.I.Skills.Rain(transform.position,damage);
         e.TakeDamage(damage, transform.position, true, crit);
         if (slow) e.Slow(1.1f, 0.55f);
         if (poison) e.Poison(3f, 3f);
@@ -287,6 +334,19 @@ public class Projectile : MonoBehaviour
             Game.I.Audio.Play("sfx_hit", 0.3f, 1.2f, 0.1f);
         }
 
+        if(jumps>0)
+        {
+            if(repeat) { hit.Clear(); hit.Add(e); }
+            foreach(var next in Game.I.Rooms.NearestEnemies(transform.position,7,24))
+            {
+                if(hit.Contains(next) || Game.I.Rooms.SegmentBlocked(transform.position,next.transform.position+Vector3.up*.5f,radius)) continue;
+                jumps--;
+                dir=(next.transform.position+Vector3.up*.5f-transform.position).normalized;
+                damage*=.9f;
+                Game.I.Audio.Play("sfx_perfect",.28f,1.4f);
+                return;
+            }
+        }
         if (pierce <= 0)
         {
             Destroy(gameObject);

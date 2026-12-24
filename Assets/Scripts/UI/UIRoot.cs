@@ -17,7 +17,7 @@ public class SlotView
     public Text Level;
 }
 
-public class UIRoot : MonoBehaviour
+public partial class UIRoot : MonoBehaviour
 {
     public Canvas Canvas;
     public List<PerkDef> CurrentPerks = new List<PerkDef>();
@@ -106,7 +106,72 @@ public class UIRoot : MonoBehaviour
     private Button shopContinueButton;
     private Text endTitle;
     private Text endStats;
-    private Text pauseTitle;
+    public Text TaskText,PartyLabel;
+    private Text pauseTitle, pairInfo, effectsLabel;
+    public IEnumerator TurnPage()
+    {
+        var c=Vector2.one*.5f;
+        var page=Img(Canvas.transform,art.UI("white"),new Color(.83f,.69f,.5f),c,c,c,Vector2.zero,new Vector2(2400,2200),false);
+        var crease=Img(page.transform,art.UI("white"),new Color(.49f,.31f,.21f),Vector2.zero,Vector2.up,Vector2.zero,Vector2.zero,new Vector2(14,0),false);
+        for(float t=0;t<.75f;t+=Time.unscaledDeltaTime)
+        {
+            float k=t/.75f;
+            page.rectTransform.anchoredPosition=new Vector2(Mathf.Lerp(2450,-2450,k),0);
+            page.rectTransform.localRotation=Quaternion.Euler(0,55*Mathf.Sin(Mathf.PI*k),6);
+            yield return null;
+        }
+        Destroy(page.gameObject);
+    }
+
+    public void Reveal(int id)
+    {
+        StartCoroutine(LinkCards(id));
+    }
+    IEnumerator LinkCards(int id)
+    {
+        var c=Vector2.one*.5f;
+        var panel=MakeRect("Pair",hudGroup.transform,c,c,c,new Vector2(0,160),new Vector2(310,88));
+        var title=TextAt(panel,CombatRules.Pairs[id,2],18,Pal.Gold,TextAnchor.MiddleCenter,c,c,c,new Vector2(0,-38),new Vector2(400,28),art.SansBold);
+        var icons=new Image[2];
+        for(int i=0;i<2;i++)
+        {
+            var def=Data.Skill(CombatRules.Pairs[id,i]);
+            icons[i]=Img(panel,art.UI(def.Icon),Color.white,c,c,c,Vector2.zero,new Vector2(52,52),false);
+            icons[i].raycastTarget=false;
+        }
+        var fade=panel.gameObject.AddComponent<CanvasGroup>();
+        fade.blocksRaycasts=false;
+        int token=Game.I.Rooms.CombatToken;
+        for(float t=0;t<1.5f && token==Game.I.Rooms.CombatToken;t+=Time.deltaTime)
+        {
+            float x=Mathf.SmoothStep(124,26,t/.42f);
+            for(int i=0;i<2;i++) icons[i].rectTransform.anchoredPosition=new Vector2(i==0?-x:x,8);
+            title.enabled=t>.32f;
+            fade.alpha=Mathf.Clamp01((1.5f-t)*3);
+            yield return null;
+        }
+        Destroy(panel.gameObject);
+    }
+
+    string Hint(SkillDef def)
+    {
+        if(def==null) return "";
+        string result="";
+        for(int i=0;i<CombatRules.Pairs.GetLength(0);i++) for(int k=0;k<2;k++)
+        {
+            if(CombatRules.Pairs[i,k]!=def.Id) continue;
+            var other=Data.Skill(CombatRules.Pairs[i,1-k]);
+            result+="\n<color="+(Game.I.Skills.HasSkill(other.Id)?"#8EECAA":"#EAC982")+">+ "+other.Name+"</color>";
+        }
+        return result;
+    }
+
+    void ToggleEffects()
+    {
+        Game.I.Effects=!Game.I.Effects;
+        PlayerPrefs.SetInt("paper_effects",Game.I.Effects?1:0);
+        effectsLabel.text=Game.I.Effects?"ЭФФЕКТЫ ВКЛ":"ЭФФЕКТЫ ВЫКЛ";
+    }
     private Text fullscreenText;
     private Text settingsFullscreenText;
     private Text settingsResolutionText;
@@ -140,6 +205,7 @@ public class UIRoot : MonoBehaviour
     private Image lowHpImage;
     private Image vignetteFull;
     private Image vignetteSoft;
+    private Text dashInstruction;
     private bool dashHintShown;
     private static bool dashHintUsed;
     private RectTransform skipRoot;
@@ -181,6 +247,7 @@ public class UIRoot : MonoBehaviour
         BuildOverlays();
         BuildEquipment();
         BuildSettings();
+        AdaptCanvas();
         Debug.Log("[Cardboard] UI ready");
     }
 
@@ -211,11 +278,35 @@ public class UIRoot : MonoBehaviour
         }
     }
 
+    RectTransform menuSummary;
+    float dashScale = 1;
+    readonly List<System.Action<bool>> portraitLayout = new List<System.Action<bool>>();
+
     private void AdaptCanvas()
     {
         if (canvasScaler == null) return;
         lastScreenWidth = Screen.width;
         lastScreenHeight = Screen.height;
+        bool portrait=Screen.width*1.14f<Screen.height;
+        foreach(var apply in portraitLayout) apply(portrait);
+        if(menuSummary!=null)
+        {
+            menuSummary.localScale=Vector3.one*(portrait?2.45f:1);
+            menuSummary.anchoredPosition=new Vector2(0,portrait?265:-28);
+            menuEndlessBest.rectTransform.anchoredPosition=portrait?new Vector2(446,-259):new Vector2(360,-270);
+            menuEndlessBest.rectTransform.localScale=Vector3.one*(portrait?1.8f:1);
+        }
+        if(pausePanel!=null) pausePanel.localScale=Vector3.one*(portrait?2.15f:1);
+        if(MobileControls.TouchDevice && skillBarRoot!=null)
+        {
+            float scale=Screen.width<Screen.height?1.54f:1;
+            skillBarRoot.localScale=Vector3.one*scale;
+            dashScale=portrait?2.6f:1;
+            dashRoot.localScale=Vector3.one*dashScale;
+            if(pauseButtonRect!=null) pauseButtonRect.localScale=Vector3.one*(portrait?2:1);
+            dashRoot.anchoredPosition=new Vector2(-24,24+102*scale);
+            if(joystickArea!=null) joystickArea.localScale=Vector3.one*scale;
+        }
         float aspect = Screen.width / (float)Mathf.Max(1, Screen.height);
         // Держим минимум 1600x900 виртуальных пикселей: на широком экране
         // расширяем ширину, на узком — высоту. Так HUD не обрезается.
@@ -342,6 +433,17 @@ public class UIRoot : MonoBehaviour
             new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, art.Serif, true);
         t.rectTransform.offsetMin = new Vector2(8f, 4f);
         t.rectTransform.offsetMax = new Vector2(-8f, -4f);
+        if(parent==menuRoot && menuRoot!=null)
+        {
+            portraitLayout.Add(narrow=>{
+                bool large=pos.y>-300;
+                int index=pos.x<-300?0:pos.x<-160?1:pos.x<0?2:pos.x<170?3:pos.x<300?4:5;
+                rt.anchoredPosition=!narrow?pos:large?new Vector2(pos.x*1.24f,-151):
+                    new Vector2((index%2==0?-1:1)*334,-388-148*(index/2));
+                rt.sizeDelta=!narrow?size:large?new Vector2(423,127):new Vector2(632,127);
+                t.fontSize=narrow?(large?38:36):fontSize;
+            });
+        }
         var fx = rt.gameObject.AddComponent<UIButtonFx>();
         fx.Init(rt, img, primary ? art.UI("ui_button", new Vector4(24f, 24f, 24f, 24f))
             : art.UI("ui_button_hover", new Vector4(24f, 24f, 24f, 24f)));
@@ -416,6 +518,7 @@ public class UIRoot : MonoBehaviour
         var summary = Img(menuRoot, art.UI("ui_panel_dark", new Vector4(24f, 24f, 24f, 24f)),
             Color.white, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(0.5f, 0.5f), new Vector2(0f, -28f), new Vector2(540f, 250f), true);
+        menuSummary=summary.rectTransform;
         summary.raycastTarget = false;
 
         var summaryFill = Img(summary.rectTransform, art.UI("white"), new Color(0.035f, 0.025f, 0.045f, 0.95f),
@@ -427,7 +530,7 @@ public class UIRoot : MonoBehaviour
             TextAnchor.MiddleLeft, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(0f, 0.5f), new Vector2(-244f, 104f), new Vector2(260f, 18f), art.Sans, true);
         summaryHeader.fontStyle = FontStyle.Bold;
-        TextAt(summary.rectTransform, "v1.7.0", 12, new Color(0.6f, 0.54f, 0.45f),
+        TextAt(summary.rectTransform, "v2.2.0", 12, new Color(0.6f, 0.54f, 0.45f),
             TextAnchor.MiddleRight, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(1f, 0.5f), new Vector2(244f, 104f), new Vector2(80f, 18f), art.Sans, true);
 
@@ -506,6 +609,9 @@ public class UIRoot : MonoBehaviour
             ToggleHelp, 16, false);
         MakeButton(menuRoot, "НАСТРОЙКИ", new Vector2(85f, -338f), new Vector2(160f, 46f),
             ShowSettings, 16, false);
+        #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        MakeButton(menuRoot,"ВДВОЁМ",new Vector2(430,-338),new Vector2(160,46),()=>Game.I.StartParty(),16,false);
+        #endif
         MakeButton(menuRoot, "ВЫЙТИ", new Vector2(255f, -338f), new Vector2(160f, 46f),
             () => Game.I.QuitGame(), 16, false);
 
@@ -525,12 +631,13 @@ public class UIRoot : MonoBehaviour
             new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(1120f, 38f), true);
         controlsBg.raycastTarget = false;
 
-        TextAt(menuRoot, "WASD / стрелки — движение   ·   автоатака   ·   1–5 — навыки   ·   SPACE — рывок (неуязвимость)   ·   ESC — пауза",
+        TextAt(menuRoot, MobileControls.TouchDevice ? "Джойстик слева  ·  Коснитесь врага для захвата цели  ·  Рывок справа" : "WASD / стрелки — движение   ·   автоатака   ·   1–5 — навыки   ·   SPACE — рывок (неуязвимость)   ·   ESC — пауза",
             18, new Color(0.8f, 0.74f, 0.64f, 0.95f), TextAnchor.MiddleCenter,
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 33f),
             new Vector2(1120f, 28f), art.Sans, true);
 
         BuildMenuPages();
+        BuildVillage();
         BuildHelp();
         RefreshMenuSelection();
     }
@@ -563,9 +670,10 @@ public class UIRoot : MonoBehaviour
         endlessPageHint = TextAt(endlessRoot, "", 15, new Color(0.82f, 0.78f, 0.7f), TextAnchor.MiddleCenter,
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(0f, -202f), new Vector2(760f, 24f), art.Sans, true);
-        MakeButton(endlessRoot, "НАЗАД", new Vector2(-190f, -275f), new Vector2(280f, 56f),
+        MakeButton(endlessRoot, "НАЗАД", new Vector2(-320f, -275f), new Vector2(280f, 56f),
             BackToMainMenu, 21, false);
-        MakeButton(endlessRoot, "НАЧАТЬ РАЗЛОМ", new Vector2(190f, -275f), new Vector2(340f, 56f),
+        MakeButton(endlessRoot,"ЖИВАЯ КНИГА",new Vector2(320,-275),new Vector2(280,56),()=>Game.I.StartEndlessRun(true),21);
+        MakeButton(endlessRoot, "КЛАССИКА", new Vector2(0f, -275f), new Vector2(280f, 56f),
             () => Game.I.StartEndlessRun(), 21);
     }
 
@@ -600,9 +708,10 @@ public class UIRoot : MonoBehaviour
         for (int i = 0; i < Data.HeroClasses.Count; i++)
         {
             var hero = Data.HeroClasses[i];
-            var frameImg = MakeMenuCard(parent, new Vector2(0f, 90f - i * 100f), hero.Sprite,
+            var frameImg = MakeMenuCard(parent, new Vector2(i%2==0?-205:205,126f-i/2*91f), hero.Sprite,
                 hero.Name, hero.Title, ClassFoot(hero), hero.Accent, new Color(0.82f, 0.78f, 0.7f),
                 () => SelectClass(hero.Id), out var icon, out var accent);
+            frameImg.rectTransform.localScale=Vector3.one*.91f;
             frames.Add(frameImg);
             icons.Add(icon);
             accents.Add(accent);
@@ -668,6 +777,7 @@ public class UIRoot : MonoBehaviour
 
     public void BackToMainMenu()
     {
+        SetGroup(villageGroup,false);
         SetGroup(heroPageGroup, false);
         SetGroup(dungeonPageGroup, false);
         SetGroup(endlessPageGroup, false);
@@ -714,10 +824,10 @@ public class UIRoot : MonoBehaviour
             new Vector2(270f, 26f), art.Serif, true);
         titleText.color = accent;
         TextAt(rt, sub, 13, new Color(0.8f, 0.76f, 0.7f), TextAnchor.UpperLeft,
-            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(94f, -38f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(94f, -34f),
             new Vector2(272f, 20f), art.Sans, true);
         TextAt(rt, foot, 12, footColor, TextAnchor.UpperLeft,
-            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(94f, -62f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(94f, -55f),
             new Vector2(272f, 20f), art.Sans, true);
 
         var btn = rt.gameObject.AddComponent<Button>();
@@ -741,6 +851,11 @@ public class UIRoot : MonoBehaviour
         // Класс забега фиксируется при старте: меню не должно менять его
         // посреди боя, иначе герой начнёт стрелять стрелами вместо меча.
         if (Game.I != null && Game.I.State != GameState.Menu) return;
+        if (!Village.I.Available(hero))
+        {
+            heroPageHint.text=endlessPageHint.text="Восстановите таверну в деревне за 10 обрезков";
+            return;
+        }
         MetaProgress.SelectedClass = hero;
         if (Game.I.Player != null)
         {
@@ -885,11 +1000,15 @@ public class UIRoot : MonoBehaviour
     {
         for (int i = 0; i < frames.Count && i < Data.HeroClasses.Count; i++)
         {
+            var hero=Data.HeroClasses[i];
+            bool unlocked=Village.I.Available(hero.Id);
+            var labels=frames[i].GetComponentsInChildren<Text>(true);
+            if(labels.Length>=3) labels[2].text=unlocked?ClassFoot(hero):"ОТКРОЕТСЯ В ТАВЕРНЕ";
             bool selected = i == (int)MetaProgress.SelectedClass;
             frames[i].color = selected ? Color.white : new Color(0.58f, 0.56f, 0.62f, 0.92f);
             if (i < icons.Count)
             {
-                icons[i].color = selected ? Color.white : new Color(0.7f, 0.68f, 0.7f, 0.8f);
+                icons[i].color = !unlocked ? new Color(.36f,.34f,.38f) : selected ? Color.white : new Color(0.7f, 0.68f, 0.7f, 0.8f);
             }
             if (i < accents.Count)
             {
@@ -924,7 +1043,7 @@ public class UIRoot : MonoBehaviour
         string body =
             "<color=#E8C16D>WASD / стрелки</color> — движение. Атака происходит сама.\n" +
             "Маг бьёт снарядами, мечник — широким размахом, рейнджер — быстрыми стрелами.\n\n" +
-            "<color=#E8C16D>1 2 3 4 5</color> — активные навыки. Перезарядка видна на слотах.\n\n" +
+            "Вдвоём · игрок 2 — рейнджер. Стик, A/X/Y или IJKL, U/O/P. Встаньте рядом для помощи.\n<color=#E8C16D>1–6</color> — навыки. Касание врага фиксирует цель. Повтор снимает метку.\n\n" +
             "<color=#E8C16D>SPACE</color> — РЫВОК. КОРОТКАЯ НЕУЯЗВИМОСТЬ.\n\n" +
             "<color=#E8C16D>ESC</color> — пауза, настройки громкости и выход в меню.\n\n" +
             "В главном меню выбери раздел: «Герои» — класс, «Подземелья» — забег по сюжету, " +
@@ -967,6 +1086,7 @@ public class UIRoot : MonoBehaviour
 
     public void ShowMenu()
     {
+        SetGroup(villageGroup,false);
         if (helpPanel != null) helpPanel.gameObject.SetActive(false);
         SetGroup(equipGroup, false);
         SetGroup(settingsGroup, false);
@@ -988,6 +1108,7 @@ public class UIRoot : MonoBehaviour
 
     public void HideMenu()
     {
+        SetGroup(villageGroup,false);
         SetGroup(equipGroup, false);
         SetGroup(settingsGroup, false);
         SetGroup(heroPageGroup, false);
@@ -1091,6 +1212,10 @@ public class UIRoot : MonoBehaviour
         BuildBossBar(root);
         BuildSkillBar(root);
         BuildDash(root);
+        PartyLabel=TextAt(root,"",17,Color.cyan,TextAnchor.UpperLeft,Vector2.up,Vector2.up,Vector2.up,new Vector2(102,-89),new Vector2(500,68),art.SansBold);
+        dashInstruction=TextAt(root,"",22,Pal.Gold,TextAnchor.MiddleCenter,new Vector2(.5f,0),new Vector2(.5f,0),new Vector2(.5f,0),
+            new Vector2(0,MobileControls.TouchDevice?380:112),new Vector2(1030,48),art.SansBold);
+        TaskText=TextAt(root,"",19,Pal.Gold,TextAnchor.MiddleCenter,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-157),new Vector2(840,40),art.SansBold);
         BuildPauseButton(root);
 
         skipRoot = MakeRect("skip", root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
@@ -1102,6 +1227,7 @@ public class UIRoot : MonoBehaviour
         skipRoot.gameObject.SetActive(false);
 
         BuildMobileControls(root);
+        AdaptCanvas();
     }
 
     private void BuildPauseButton(Transform root)
@@ -1139,12 +1265,12 @@ public class UIRoot : MonoBehaviour
             skillBarRoot.anchorMax = new Vector2(1f, 0f);
             skillBarRoot.pivot = new Vector2(1f, 0f);
             skillBarRoot.anchoredPosition = new Vector2(-24f, 24f);
-            skillBarRoot.sizeDelta = new Vector2(500f, 94f);
-            float total = Data.MaxSkillSlots * 84f + (Data.MaxSkillSlots - 1) * 12f;
+            skillBarRoot.sizeDelta = new Vector2(570f, 94f);
+            float total = (Data.MaxSkillSlots+1) * 84f + ((Data.MaxSkillSlots+1) - 1) * 12f;
             for (int i = 0; i < slots.Length; i++)
             {
                 var slotRt = slots[i].Root;
-                slotRt.anchoredPosition = new Vector2((500f - total) * 0.5f + i * 96f, 0f);
+                slotRt.anchoredPosition = new Vector2((570f - total) * 0.5f + i * 96f, 0f);
             }
         }
 
@@ -1229,12 +1355,12 @@ public class UIRoot : MonoBehaviour
         var bar = MakeRect("skills", root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(500f, 94f));
         skillBarRoot = bar;
-        slots = new SlotView[Data.MaxSkillSlots];
-        float total = Data.MaxSkillSlots * 84f + (Data.MaxSkillSlots - 1) * 12f;
-        for (int i = 0; i < Data.MaxSkillSlots; i++)
+        slots = new SlotView[(Data.MaxSkillSlots+1)];
+        float total = (Data.MaxSkillSlots+1) * 84f + ((Data.MaxSkillSlots+1) - 1) * 12f;
+        for (int i = 0; i < (Data.MaxSkillSlots+1); i++)
         {
             var sv = new SlotView();
-            float x = -total * 0.5f + 42f + i * 96f;
+            float x = (500f-total)*.5f+i*96f;
             var slotRt = MakeRect("slot" + i, bar, new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(0f, 0f), new Vector2(x, 0f), new Vector2(84f, 84f));
             var bg = slotRt.gameObject.AddComponent<Image>();
@@ -1350,6 +1476,10 @@ public class UIRoot : MonoBehaviour
         {
             var sv = slots[i];
             var slot = skills.Slots[i];
+            if(i==Data.MaxSkillSlots) sv.Root.gameObject.SetActive(i<skills.MaxSlots);
+            int visible=Mathf.Max(Data.MaxSkillSlots,skills.MaxSlots);
+            float left=(skillBarRoot.sizeDelta.x-(visible*96-12))*.5f;
+            sv.Root.anchoredPosition=new Vector2(left+i*96,0);
             bool unlocked = i < skills.MaxSlots;
             if (slot.Def != null)
             {
@@ -1445,6 +1575,24 @@ public class UIRoot : MonoBehaviour
         shopContinueButton.gameObject.SetActive(false);
     }
 
+    Action<int> choice;
+    public bool CustomChoice => choice!=null;
+    public void SelectCustom(int i)
+    {
+        if(choice==null || i<0 || i>=CurrentPerks.Count) return;
+        var apply=choice;
+        choice=null;
+        HidePerks();
+        apply(i);
+    }
+
+    public void Choices(string title,List<PerkDef> cards,Action<int> apply)
+    {
+        ShowPerks(cards,title);
+        choice=apply;
+        SetChoiceHint(cards.Count,"выбрать");
+    }
+
     public void ShowPerks(List<PerkDef> perks, string title)
     {
         SetGroup(perkGroup, true);
@@ -1465,10 +1613,17 @@ public class UIRoot : MonoBehaviour
         {
             int idx = i;
             var def = CurrentPerks[i];
-            float x = (i - (CurrentPerks.Count - 1) * 0.5f) * 350f;
+            bool small=CurrentPerks.Count>3;
+            float x = (i - (CurrentPerks.Count - 1) * .5f) * (small?1080f/CurrentPerks.Count:350f);
             BuildCard(perkCardsRoot, new Vector2(x, 0f), def.Icon, def.Name, def.Desc,
-                Pal.Gold, (i + 1).ToString(), def.Unique ? "УНИКАЛЬНЫЙ" : "ПЕРК",
+                Pal.Gold, (i + 1).ToString(), def.Id=="route"?"МАРШРУТ":def.Id=="relic"?"РЕЛИКВИЯ":def.Unique ? "УНИКАЛЬНЫЙ" : "ПЕРК",
                 () => ChoosePerkCard(idx));
+            if(small)
+            {
+                var rt=perkCardsRoot.GetChild(perkCardsRoot.childCount-1);
+                rt.GetComponent<CardView>().BaseScale=3f/CurrentPerks.Count;
+                rt.localScale=Vector3.one*(3f/CurrentPerks.Count);
+            }
         }
     }
 
@@ -1498,7 +1653,7 @@ public class UIRoot : MonoBehaviour
                 : MetaProgress.SelectedClass;
             float cooldown = Data.EffectiveCooldown(def, heroClass);
             BuildCard(perkCardsRoot, new Vector2(x, 0f), def.Icon, def.Name,
-                def.Desc + "\n<color=#BFAF96>Перезарядка: " + cooldown.ToString("0") + " сек.</color>",
+                def.Desc + Hint(def) + "\n<color=#BFAF96>Перезарядка: " + cooldown.ToString("0") + " сек.</color>",
                 def.Color, (i + 1).ToString(), "НАВЫК",
                 () => ChooseSkillCard(idx));
         }
@@ -1558,7 +1713,7 @@ public class UIRoot : MonoBehaviour
             if (offer == null) continue;
             float x = (i - (CurrentShopOffers.Count - 1) * 0.5f) * 350f;
             string costColor = offer.Cost <= coins ? "#E8C16D" : "#D96B63";
-            string desc = "<color=" + costColor + ">ЦЕНА: " + offer.Cost + " МОНЕТ</color>\n" + offer.Desc;
+            string desc = "<color=" + costColor + ">ЦЕНА: " + offer.Cost + " МОНЕТ</color>\n" + offer.Desc + Hint(offer.Skill);
             BuildCard(perkCardsRoot, new Vector2(x, 0f), offer.Icon, offer.Title, desc,
                 offer.Accent, (i + 1).ToString(), offer.Badge, () => ChooseShopCard(idx));
         }
@@ -1672,7 +1827,7 @@ public class UIRoot : MonoBehaviour
     private void ChoosePerkCard(int index)
     {
         if (CurrentPerks == null || index < 0 || index >= CurrentPerks.Count) return;
-        Game.I.ChoosePerk(index);
+        if(CustomChoice) SelectCustom(index); else Game.I.ChoosePerk(index);
     }
 
     private void ChooseSkillCard(int index)
@@ -1683,6 +1838,7 @@ public class UIRoot : MonoBehaviour
 
     public void HidePerks()
     {
+        choice=null;
         SetGroup(perkGroup, false);
         perkMode = false;
         SetShopChrome(false);
@@ -1730,6 +1886,13 @@ public class UIRoot : MonoBehaviour
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -44f),
             new Vector2(400f, 60f), art.Serif, true);
 
+        var c=Vector2.one*.5f;
+        pairInfo=TextAt(pausePanel,"",15,Pal.Cream,TextAnchor.MiddleCenter,c,c,c,new Vector2(0,199),new Vector2(526,80),art.Sans);
+        pairInfo.resizeTextForBestFit=true;
+        pairInfo.resizeTextMinSize=11;
+        pairInfo.resizeTextMaxSize=16;
+        Game.I.Effects=PlayerPrefs.GetInt("paper_effects",1)==1;
+        effectsLabel=MakeButton(pausePanel,Game.I.Effects?"ЭФФЕКТЫ ВКЛ":"ЭФФЕКТЫ ВЫКЛ",new Vector2(187,275),new Vector2(152,38),ToggleEffects,15,false).GetComponentInChildren<Text>();
         MakeButton(pausePanel, "ПРОДОЛЖИТЬ", new Vector2(0f, 120f), new Vector2(360f, 60f),
             () => Game.I.ResumeGame(), 25);
         MakeButton(pausePanel, "ЗАНОВО", new Vector2(0f, 48f), new Vector2(360f, 56f),
@@ -1803,6 +1966,9 @@ public class UIRoot : MonoBehaviour
 
     public void ShowPause()
     {
+        pairInfo.text=Game.I.Run.Relics.Summary()+Game.I.Skills.ReverseHint;
+        for(int i=0;i<CombatRules.Pairs.GetLength(0);i++)
+            if(Game.I.Skills.Pair(i)) pairInfo.text+=CombatRules.Pairs[i,2]+" · "+CombatRules.Pairs[i,3]+"\n";
         ResetLowHp();
         if (masterSlider != null) masterSlider.SetValueWithoutNotify(Game.I.Audio.Master);
         if (musicSlider != null) musicSlider.SetValueWithoutNotify(Game.I.Audio.MusicVolume);
@@ -1932,7 +2098,7 @@ public class UIRoot : MonoBehaviour
                 "\n<color=#E8C16D>Нанесено урона:</color> " + Mathf.RoundToInt(run.DamageDealt) +
                 "\n<color=#E8C16D>Время:</color> " + time +
                 "\n<color=#C9A7F0>Лучшая глубина:</color> " + Mathf.Max(1, run.BestRoom) +
-                " · убито " + run.BestKills;
+                " · очки "+run.Score+" / рекорд "+run.BestScore+" · серия "+run.BestStreak;
         }
         else
         {
@@ -1946,7 +2112,7 @@ public class UIRoot : MonoBehaviour
                 "\n<color=#E8C16D>Нанесено урона:</color> " + Mathf.RoundToInt(run.DamageDealt) +
                 "\n<color=#E8C16D>Время:</color> " + time +
                 "\n<color=#E8C16D>Лучший забег:</color> комната " + Mathf.Max(1, run.BestRoom) +
-                " · убито " + run.BestKills +
+                " · очки "+run.Score+" / рекорд "+run.BestScore+" · серия "+run.BestStreak +
                 (victory
                     ? hasNext
                         ? "\n<color=#8FD3C7>ОТКРЫТО:</color> " + next.Name + "  ·  N — идти дальше"
@@ -2201,12 +2367,22 @@ public class UIRoot : MonoBehaviour
 
     private IEnumerator ShowDashHint()
     {
-        // Баннер названия комнаты показывается сразу после RefreshRoom, поэтому подсказка идёт следом.
+        var run=Game.I.Run;
+        int id=run.RunId;
         yield return new WaitForSecondsRealtime(1.9f);
-        if (dashHintShown && !dashHintUsed)
+        float remaining=3.5f;
+        while(remaining>0 && run.RunId==id && run.RoomIndex==0 && !run.Endless && !run.Training && !dashHintUsed)
         {
-            ShowBanner("SPACE — РЫВОК. КОРОТКАЯ НЕУЯЗВИМОСТЬ.", "", 3.5f, Pal.Gold);
+            if(Game.I.State==GameState.Menu) break;
+            bool playing=Game.I.State==GameState.Combat;
+            dashInstruction.text=playing?(MobileControls.TouchDevice?
+                "РЫВОК СПРАВА · КОРОТКАЯ НЕУЯЗВИМОСТЬ":"SPACE — РЫВОК. КОРОТКАЯ НЕУЯЗВИМОСТЬ."):"";
+            if(playing) remaining-=Time.unscaledDeltaTime;
+            yield return null;
         }
+        dashInstruction.text="";
+        dashHintShown=false;
+        if(remaining<=0) dashHintUsed=true;
     }
 
     private void ResetProgressClicked()
@@ -2706,7 +2882,7 @@ public class UIRoot : MonoBehaviour
 
         if (perkMode && Game.I.State == GameState.Perk)
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < CurrentPerks.Count; i++)
             {
                 if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i))
                 {
@@ -2796,7 +2972,8 @@ public class UIRoot : MonoBehaviour
         var run = Game.I.Run;
         if (statsText != null)
         {
-            statsText.text = "УБИТО  " + run.Kills + "\nВРЕМЯ  " + FormatTime(run.RunTime);
+            statsText.text = run.Score+" очк.  ·  "+run.Streak+" подряд  ×"+run.Multiplier+
+                "\n"+(Game.I.Skills.PoisonWindow>0?"ЯД "+Game.I.Skills.PoisonWindow.ToString("0.0")+" с   ":"")+"Убито "+run.Kills+"  "+FormatTime(run.RunTime);
         }
         RefreshCoins();
 
@@ -2815,9 +2992,7 @@ public class UIRoot : MonoBehaviour
         }
         if (dashRoot != null)
         {
-            dashRoot.localScale = dashHintShown
-                ? Vector3.one * (1f + Mathf.Sin(Time.time * 9f) * 0.08f)
-                : Vector3.one;
+            dashRoot.localScale = Vector3.one * dashScale * (dashHintShown ? 1f + Mathf.Sin(Time.time * 9f) * .08f : 1f);
         }
         if (dashText != null)
         {
@@ -3092,6 +3267,7 @@ public class CardView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     private float seed;
     private Color glowColor;
 
+    public float BaseScale=1;
     public void Init(RectTransform rect, Image glowImage, Vector2 pos, Action onClick)
     {
         rt = rect;
@@ -3125,7 +3301,7 @@ public class CardView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
         if (rt == null) return;
         float speed = Time.unscaledDeltaTime * 13f;
         rt.anchoredPosition = Vector2.Lerp(rt.anchoredPosition, basePos + Vector2.up * hovered * 16f, speed);
-        rt.localScale = Vector3.Lerp(rt.localScale, Vector3.one * (1f + hovered * 0.045f), speed);
+        rt.localScale = Vector3.Lerp(rt.localScale, Vector3.one * BaseScale * (1f + hovered * 0.045f), speed);
         rt.localRotation = Quaternion.Lerp(rt.localRotation,
             Quaternion.Euler(0f, 0f, hovered * 1.4f), speed);
         if (glow != null)

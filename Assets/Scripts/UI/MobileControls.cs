@@ -78,15 +78,18 @@ public class MobileControls : MonoBehaviour
                     player.RequestDash();
                     continue;
                 }
+                bool consumed=Contains(JoystickArea,touch.position);
                 if (SkillButtons != null)
                 {
                     for (int i = 0; i < SkillButtons.Length; i++)
                     {
                         if (!Contains(SkillButtons[i], touch.position)) continue;
+                        consumed=true;
                         if (Game.I.Skills != null) Game.I.Skills.TryCast(i);
                         break;
                     }
                 }
+                if(!consumed) player.Pick(touch.position,touch.fingerId);
             }
             else if (touch.fingerId == joystickFinger)
             {

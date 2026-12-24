@@ -3,9 +3,15 @@ using UnityEngine;
 
 public class RunManager : MonoBehaviour
 {
+    public Relics Relics=new Relics();
+    public bool Training;
+    public BookRoute Route;
     public int RoomIndex;
     public int RunId { get; private set; }
     public int Kills;
+    public int Score, Streak, BestStreak;
+    public int BestScore => PlayerPrefs.GetInt("paper_best_score",0);
+    public int Multiplier => CombatRules.Multiplier(Streak);
     public float DamageDealt;
     public float DamageTaken;
     public float RunTime;
@@ -30,11 +36,11 @@ public class RunManager : MonoBehaviour
         : Dungeon != null ? Dungeon.BossKind : EnemyKind.Lich;
 
     public string BossName => Endless
-        ? Data.Enemy(BossKind).Name
+        ? Route!=null ? BookBoss.Title(RoomIndex) : Data.Enemy(BossKind).Name
         : Dungeon != null ? Dungeon.BossName : "ЛИЧ-ПЕРЕПЛЁТ";
 
     public float EnemyHpScale => Endless
-        ? EndlessContent.EnemyHpScale(RoomIndex)
+        ? EndlessContent.EnemyHpScale(RoomIndex)*(Route==null?1:1/(1+RoomIndex*.025f))
         : (Dungeon != null ? Dungeon.HpScale : 1f) *
           (1f + RoomIndex * (Dungeon != null ? Dungeon.PerRoomHp : 0.16f));
 
@@ -63,12 +69,16 @@ public class RunManager : MonoBehaviour
     public void StartRun(bool endless = false)
     {
         RunId++;
+        Route=null;
+        Training=false;
+        Relics=new Relics();
         Endless = endless;
         Dungeon = endless ? EndlessContent.Dungeon : MetaProgress.SelectedDungeon;
         Hero = MetaProgress.SelectedClass;
         EndlessSeed = endless ? Random.Range(1, int.MaxValue) : 0;
         RoomIndex = 0;
         Kills = 0;
+        Score=Streak=BestStreak=0;
         DamageDealt = 0f;
         DamageTaken = 0f;
         RunTime = 0f;
@@ -112,7 +122,7 @@ public class RunManager : MonoBehaviour
         RoomDef room;
         if (!endlessRooms.TryGetValue(index, out room))
         {
-            room = EndlessContent.RoomFor(index, EndlessSeed);
+            room = Route!=null?Route.Room(index):EndlessContent.RoomFor(index, EndlessSeed);
             endlessRooms[index] = room;
         }
         return room;
@@ -159,7 +169,12 @@ public class RunManager : MonoBehaviour
 
     public void OnKill(Enemy enemy)
     {
+        if(Training) return;
+        Village.I.Reward(enemy);
         Kills++;
+        Streak++;
+        BestStreak=Mathf.Max(Streak,BestStreak);
+        Score+=100*Multiplier;
         if (Endless && enemy != null)
         {
             int drop = EndlessContent.CoinDrop(enemy.Boss, enemy.Elite, RoomIndex, enemy.MiniBoss);
@@ -169,12 +184,20 @@ public class RunManager : MonoBehaviour
 
     public void OnRoomCleared()
     {
+        if(!Training && !Game.I.QA) Village.I.Save();
         if (Endless)
         {
             CoinPickup.CollectAll();
             AddCoins(EndlessContent.RoomClearBonus(RoomIndex));
         }
         var p = Game.I.Player;
+        if(Game.I.Party)
+        {
+            var mate=Game.I.Partner;
+            mate.Stats.damage*=1.05f;
+            mate.Skills.SetLevel(RoomIndex%2==0?"volley":"shadowrun",2+RoomIndex/2);
+        }
+        if(Relics.Has(Relic.Tape)) p.AddShield(18,14);
         if (p.Stats.roomHeal > 0f)
         {
             p.Heal(p.Stats.maxHp * p.Stats.roomHeal);
@@ -244,7 +267,7 @@ public class RunManager : MonoBehaviour
         if (perk.Unique && PerkCounts.TryGetValue(perk.Id, out var owned) && owned > 0) return false;
         if (IsPerkCapped(perk)) return false;
         if (perk.Id == "slot" &&
-            (Game.I == null || Game.I.Skills == null || Game.I.Skills.MaxSlots >= Data.MaxSkillSlots))
+            (Game.I == null || Game.I.Skills == null || Game.I.Skills.MaxSlots >= Game.I.Skills.Cap))
         {
             return false;
         }
@@ -334,7 +357,7 @@ public class RunManager : MonoBehaviour
             case "poison": return s.poisonShot;
             case "secondwind": return s.secondWind;
             case "lifesteal": return s.lifesteal >= Data.LifestealCap - 0.001f;
-            case "slot": return skills == null || skills.MaxSlots >= Data.MaxSkillSlots || !HasUnlearnedSkills();
+            case "slot": return skills == null || skills.MaxSlots >= Game.I.Skills.Cap || !HasUnlearnedSkills();
         }
         return false;
     }
@@ -383,7 +406,7 @@ public class RunManager : MonoBehaviour
         {
             if (!Data.SkillAllowedForClass(skill.Id, Hero)) continue;
             if (Game.I.Skills.HasSkill(skill.Id)) continue;
-            if (!emptySlot && Game.I.Skills.MaxSlots >= Data.MaxSkillSlots) continue;
+            if (!emptySlot && Game.I.Skills.MaxSlots >= Game.I.Skills.Cap) continue;
             newSkills.Add(NewSkillOffer(skill, !emptySlot));
         }
 
@@ -582,7 +605,7 @@ public class RunManager : MonoBehaviour
                     return false;
                 }
                 bool needsSlot = !HasEmptySlot();
-                if (needsSlot && Game.I.Skills.MaxSlots >= Data.MaxSkillSlots)
+                if (needsSlot && Game.I.Skills.MaxSlots >= Game.I.Skills.Cap)
                 {
                     error = "Все слоты навыков заняты.";
                     return false;
@@ -643,6 +666,8 @@ public class RunManager : MonoBehaviour
 
     public void SaveRecord(bool victory = false)
     {
+        if(Training) return;
+        PlayerPrefs.SetInt("paper_best_score",Mathf.Max(BestScore,Score));
         if (Dungeon == null) return;
         if (Endless)
         {

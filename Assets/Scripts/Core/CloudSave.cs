@@ -14,7 +14,9 @@ public class DungeonSaveRecord
 [Serializable]
 public class SaveSnapshot
 {
-    public int version = 1;
+    public int version = 2;
+    public int bestScore;
+    public string village;
     public long savedAt;
     public int selectedClass;
     public string selectedDungeon;
@@ -82,6 +84,13 @@ public static class CloudSave
         YandexSDK.LoadCloud();
     }
 
+    public static bool Upgrade(SaveSnapshot snapshot)
+    {
+        if(snapshot==null || snapshot.version<1 || snapshot.version>2) return false;
+        if(snapshot.version==1) { snapshot.bestScore=0; snapshot.version=2; }
+        return true;
+    }
+
     public static void ApplyCloud(string json)
     {
         if (string.IsNullOrEmpty(json))
@@ -99,7 +108,8 @@ public static class CloudSave
         {
             Debug.LogWarning("[CloudSave] parse: " + e.Message);
         }
-        if (cloud == null || cloud.version <= 0)
+        if(cloud!=null && cloud.version>2) return;
+        if (!Upgrade(cloud))
         {
             CloudUnavailable();
             return;
@@ -133,6 +143,8 @@ public static class CloudSave
         var snapshot = new SaveSnapshot
         {
             savedAt = savedAt,
+            village=JsonUtility.ToJson(Village.I),
+            bestScore=PlayerPrefs.GetInt("paper_best_score",0),
             selectedClass = PlayerPrefs.GetInt(MetaProgress.ClassKey, (int)HeroClass.Mage),
             selectedDungeon = PlayerPrefs.GetString(MetaProgress.DungeonKey, "crypt"),
             owned = PlayerPrefs.GetString(MetaProgress.OwnedKey, ""),
@@ -161,7 +173,7 @@ public static class CloudSave
 
     private static void ApplySnapshot(SaveSnapshot snapshot)
     {
-        PlayerPrefs.SetInt(MetaProgress.ClassKey, Mathf.Clamp(snapshot.selectedClass, 0, 2));
+        PlayerPrefs.SetInt(MetaProgress.ClassKey, Mathf.Clamp(snapshot.selectedClass, 0, Data.HeroClasses.Count-1));
         string dungeon = Data.FindDungeon(snapshot.selectedDungeon) != null
             ? snapshot.selectedDungeon
             : "crypt";
@@ -186,6 +198,8 @@ public static class CloudSave
                 PlayerPrefs.SetInt("clears_" + record.id, record.clears);
             }
         }
-        PlayerPrefs.SetInt(MetaProgress.SaveVersionKey, 1);
+        Village.Restore(snapshot.village);
+        PlayerPrefs.SetInt(MetaProgress.SaveVersionKey, 2);
+        PlayerPrefs.SetInt("paper_best_score",Mathf.Max(snapshot.bestScore,PlayerPrefs.GetInt("paper_best_score",0)));
     }
 }

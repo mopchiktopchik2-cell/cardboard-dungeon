@@ -4,12 +4,21 @@ public class Ally : MonoBehaviour
 {
     private PaperActor visual;
     private float life;
+    private float damage=20;
+    public void Cutout(float power)
+    {
+        visual.SetSprite(Game.I.Art.Actor("skeleton"));
+        visual.SetTint(new Color(.54f,1,.85f));
+        visual.SetScale(.63f);
+        damage=11*power;
+    }
     private float age;
     private float attackTimer;
     private Enemy target;
 
     public static Ally Summon(Vector2 pos)
     {
+        if(FindObjectsByType<Ally>(FindObjectsSortMode.None).Length>=7) return null;
         var go = new GameObject("golem_ally");
         go.transform.position = pos;
         var a = go.AddComponent<Ally>();
@@ -23,6 +32,7 @@ public class Ally : MonoBehaviour
 
     private void Update()
     {
+        if(Game.I==null || Game.I.State!=GameState.Combat) return;
         age += Time.deltaTime;
         life -= Time.deltaTime;
         if (life <= 0f)
@@ -56,7 +66,7 @@ public class Ally : MonoBehaviour
                 if (attackTimer <= 0f)
                 {
                     attackTimer = 1.1f;
-                    target.TakeDamage(20f, transform.position, true, true);
+                    target.TakeDamage(damage, transform.position, true, true);
                     Game.I.Fx.Slash(target.transform.position, delta);
                     Game.I.Fx.Dust(target.transform.position, 3, 0.7f);
                     visual.Pulse(0.12f, 0.15f);

@@ -41,6 +41,7 @@ public class Player : MonoBehaviour
     public float DashCd;
     public float DashCooldown = 1.35f;
     public bool Dead;
+    public bool Second;
     public bool QaInvincible;
     public bool VictoryLocked;
     public bool Control = true;
@@ -70,14 +71,68 @@ public class Player : MonoBehaviour
     private float stepTimer;
     private Coroutine dashRoutine;
     private Enemy currentTarget;
+    float dashStart=-100, critUntil=-100, otherImmunity;
+    bool rewarded;
+    public int PerfectCount { get; private set; }
+    public bool Evaded()
+    {
+        if(Invuln<=0) return false;
+        if(!rewarded && dashing && Time.time>=otherImmunity && Time.time-dashStart<=CombatRules.PerfectWindow)
+        {
+            rewarded=true;
+            PerfectCount++;
+            critUntil=Time.time+CombatRules.CritWindow;
+            Game.I.SlowCombat(CombatRules.SlowDuration);
+            Game.I.Fx.Afterimage(Visual.Main);
+            Game.I.Fx.FloatingText(transform.position+Vector3.up,"ИДЕАЛЬНО",Pal.Gold);
+            Game.I.Audio.Play("sfx_perfect");
+        }
+        return true;
+    }
+    bool RollCrit()
+    {
+        if(Time.time>=critUntil) return Random.value < Stats.critChance;
+        critUntil=-100;
+        return true;
+    }
     private Art art;
 
+    public Enemy Locked {get; private set;}
+    bool Visible(Enemy e)
+    {
+        if(e==null || e.Dead) return false;
+        Vector3 origin=transform.position+Vector3.up*(AttackStyle==HeroAttackStyle.Arrow?.8f:.75f);
+        return !Game.I.Rooms.SegmentBlocked(origin,e.transform.position+Vector3.up*.5f,.16f);
+    }
+
+    public void Pick(Vector2 screen,int finger=-1)
+    {
+        if(!Control || Game.I.State!=GameState.Combat) return;
+        var ui=UnityEngine.EventSystems.EventSystem.current;
+        if(ui!=null)
+        {
+            var results=new List<UnityEngine.EventSystems.RaycastResult>();
+            ui.RaycastAll(new UnityEngine.EventSystems.PointerEventData(ui){position=screen,pointerId=finger},results);
+            if(results.Count>0) return;
+        }
+        Vector2 world=Game.I.Cam.Cam.ScreenToWorldPoint(screen);
+        Enemy best=null;
+        float dist=.85f;
+        foreach(var e in Game.I.Rooms.Enemies)
+        {
+            if(!Visible(e) || Vector2.Distance(transform.position,e.transform.position)>Stats.range) continue;
+            float d=Vector2.Distance(world,e.transform.position+Vector3.up*.55f);
+            if(d<dist) { best=e; dist=d; }
+        }
+        if(best!=null) Locked=best==Locked?null:best;
+    }
+    float markTimer;
     public Enemy CurrentTarget => currentTarget;
     public Vector2 Facing => facing;
     public float RageMult => RageTimer > 0f ? (RageMastery ? 1.75f : 1.5f) : 1f;
     public HeroAttackStyle AttackStyle => Data.Hero(CurrentHero).Style;
 
-    private static HeroClass CurrentHero =>
+    public HeroClass CurrentHero => Second?HeroClass.Ranger:
         Game.I != null && Game.I.Run != null ? Game.I.Run.Hero : MetaProgress.SelectedClass;
 
     /// <summary>Данные врага для выбора цели автоатаки. Индекс указывает на список Rooms.Enemies.</summary>
@@ -145,6 +200,8 @@ public class Player : MonoBehaviour
 
     public void ResetForRun()
     {
+        PerfectCount=0;
+        facing=Vector2.right; touchDashRequested=false; SetTouchMove(Vector2.zero);
         Stats = new PlayerStats();
         var hero = Data.Hero(CurrentHero);
         Stats.maxHp = hero.Hp;
@@ -156,6 +213,8 @@ public class Player : MonoBehaviour
         Stats.damageReduction = hero.Armor;
         Stats.skillPower = hero.SkillPower;
         MetaProgress.ApplyLoadout(Stats);
+        if(Village.I.weapon==1) Stats.damage*=1.12f;
+        if(Village.I.weapon==2) Stats.attackInterval*=.89f;
         Stats.hp = Stats.maxHp;
         Shield = 0f;
         ShieldTimer = 0f;
@@ -257,6 +316,9 @@ public class Player : MonoBehaviour
 
     public void OnRoomStart()
     {
+        if(!Second) Game.I.PlacePartner();
+        critUntil=dashStart=-100;
+        Locked=null;
         if (Stats.startShield > 0f)
         {
             AddShield(Stats.startShield, 8f);
@@ -345,7 +407,16 @@ public class Player : MonoBehaviour
 
         if (Control)
         {
-            if (touchMoveActive)
+            if(Second)
+            {
+                moveInput=new Vector2(Input.GetAxisRaw("PaperHorizontal"),Input.GetAxisRaw("PaperVertical"));
+                if(Input.GetKey(KeyCode.I)) moveInput.y++;
+                if(Input.GetKey(KeyCode.K)) moveInput.y--;
+                if(Input.GetKey(KeyCode.J)) moveInput.x--;
+                if(Input.GetKey(KeyCode.L)) moveInput.x++;
+                moveInput=Vector2.ClampMagnitude(moveInput,1);
+            }
+            else if (touchMoveActive)
             {
                 moveInput = touchMove;
             }
@@ -365,7 +436,7 @@ public class Player : MonoBehaviour
             facing = moveInput.normalized;
             Visual.Face(moveInput.x);
             Visual.Walking = true;
-            float speed = Stats.speed * SlowFactor;
+            float speed = Stats.speed * SlowFactor * Skills.FormSpeed;
             transform.position = Game.I.Rooms.Move(transform.position, moveInput * speed * dt, 0.32f);
             stepTimer -= dt;
             if (stepTimer <= 0f)
@@ -379,7 +450,7 @@ public class Player : MonoBehaviour
             Visual.Walking = false;
         }
 
-        bool dashPressed = Input.GetKeyDown(KeyCode.Space) || touchDashRequested;
+        bool dashPressed = Second ? Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.U) : Input.GetKeyDown(KeyCode.Space) || touchDashRequested;
         touchDashRequested = false;
         if (Control && dashPressed && DashCd <= 0f && !dashing)
         {
@@ -390,11 +461,20 @@ public class Player : MonoBehaviour
         if (Control)
         {
             var enemies = Game.I.Rooms.Enemies;
+            if(!Second && !MobileControls.TouchDevice && Input.touchCount==0 && Input.GetMouseButtonDown(0)) Pick(Input.mousePosition);
+            if(!Visible(Locked) || Vector2.Distance(transform.position,Locked.transform.position)>Stats.range) Locked=null;
+            if(Locked!=null && Time.time>=markTimer)
+            {
+                markTimer=Time.time+.12f;
+                Vector3 p=Locked.transform.position+Vector3.up*1.55f;
+                Game.I.Fx.Line(p+new Vector3(-.2f,.25f),p,Pal.Gold,.085f,.2f);
+                Game.I.Fx.Line(p+new Vector3(.2f,.25f),p,Pal.Gold,.085f,.2f);
+            }
             targetInfos.Clear();
             for (int i = 0; i < enemies.Count; i++)
             {
                 var e = enemies[i];
-                if (e == null || e.Dead) continue;
+                if (!Visible(e)) continue;
                 targetInfos.Add(new TargetInfo
                 {
                     Index = i,
@@ -405,7 +485,7 @@ public class Player : MonoBehaviour
                 });
             }
             int targetIndex = PickTargetIndex(targetInfos, transform.position, Stats.range);
-            currentTarget = targetIndex >= 0 ? enemies[targetInfos[targetIndex].Index] : null;
+            currentTarget = Locked!=null ? Locked : targetIndex >= 0 ? enemies[targetInfos[targetIndex].Index] : null;
             bool stationaryStyle = AttackStyle == HeroAttackStyle.Slash;
             bool mayAttackWhileMoving = stationaryStyle || ShadowRunTimer > 0f;
             if (currentTarget != null && autoTimer <= 0f && !dashing && (!moving || mayAttackWhileMoving))
@@ -432,7 +512,7 @@ public class Player : MonoBehaviour
 
     private void UpdateTint()
     {
-        Color c = Color.white;
+        Color c = Village.I.Tint;
         if (StunTimer > 0f) c = new Color(1f, 0.9f, 0.55f);
         else if (ShadowRunTimer > 0f) c = new Color(0.58f, 0.9f, 1f, 0.82f);
         else if (PoisonTimer > 0f && RageTimer > 0f) c = new Color(0.8f, 0.75f, 0.5f);
@@ -443,16 +523,30 @@ public class Player : MonoBehaviour
         Visual.SetTint(c);
     }
 
+    float attackScale=1;
+    bool mirrored;
+    IEnumerator SecondSwing(Vector2 dir,int token)
+    {
+        yield return new WaitForSeconds(.14f);
+        if(!Dead && Game.I.State==GameState.Combat && token==Game.I.Rooms.CombatToken) SlashAttack(dir);
+    }
+
     private void FireAt(Enemy target)
     {
         Vector2 dir = ((Vector2)target.transform.position + Vector2.up * 0.5f -
                        ((Vector2)transform.position + Vector2.up * 0.75f)).normalized;
         facing = dir;
         Visual.Face(dir.x);
+        var relics=Game.I.Run.Relics;
+        relics.Attack(transform.position);
+        bool mirror=relics.Has(Relic.Mirror);
+        attackScale=(mirror?.65f:1)*Skills.FormPower;
+        mirrored=mirror;
         switch (AttackStyle)
         {
             case HeroAttackStyle.Slash:
                 SlashAttack(dir);
+                if(mirror) StartCoroutine(SecondSwing(dir,Game.I.Rooms.CombatToken));
                 break;
             case HeroAttackStyle.Arrow:
                 FireArrow(dir);
@@ -470,9 +564,9 @@ public class Player : MonoBehaviour
         Game.I.Fx.Sprite("fx_glow", origin, 0.42f, 0.13f,
             new Color(0.55f, 1f, 0.95f, 0.75f), 1660, 0f, 0f, 0f);
 
-        bool crit = Random.value < Stats.critChance;
-        float dmg = Stats.damage * RageMult * (crit ? Stats.critMult : 1f);
-        int count = Mathf.Max(1, Stats.multishot);
+        bool crit = RollCrit();
+        float dmg = Stats.damage * attackScale * RageMult * (crit ? Stats.critMult : 1f);
+        int count = Mathf.Max(1, Stats.multishot)*(mirrored?2:1);
         for (int i = 0; i < count; i++)
         {
             float spread = (i - (count - 1) * 0.5f) * 7.5f;
@@ -487,9 +581,9 @@ public class Player : MonoBehaviour
     {
         Vector2 origin = (Vector2)transform.position + Vector2.up * 0.8f;
         Visual.Attack(dir, 0.85f);
-        bool crit = Random.value < Stats.critChance;
-        float dmg = Stats.damage * RageMult * (crit ? Stats.critMult : 1f);
-        int count = Mathf.Max(1, Stats.multishot);
+        bool crit = RollCrit();
+        float dmg = Stats.damage * attackScale * RageMult * (crit ? Stats.critMult : 1f);
+        int count = Mathf.Max(1, Stats.multishot)*(mirrored?2:1);
         for (int i = 0; i < count; i++)
         {
             float spread = (i - (count - 1) * 0.5f) * 5f;
@@ -511,14 +605,14 @@ public class Player : MonoBehaviour
         Game.I.Audio.Play("sfx_shoot", 0.32f, 0.72f, 0.05f);
 
         bool any = false;
+        bool crit = RollCrit();
         var list = Game.I.Rooms.EnemiesInRadius(transform.position, Stats.range + 0.55f);
         foreach (var e in list)
         {
             if (e == null || e.Dead) continue;
             Vector2 to = ((Vector2)e.transform.position - (Vector2)transform.position).normalized;
-            if (Vector2.Dot(dir, to) < 0.12f) continue;
-            bool crit = Random.value < Stats.critChance;
-            float dmg = Stats.damage * RageMult * (crit ? Stats.critMult : 1f);
+            if (Vector2.Dot(dir, to) < 0.12f || !Visible(e)) continue;
+            float dmg = Stats.damage * attackScale * RageMult * (crit ? Stats.critMult : 1f);
             e.TakeDamage(dmg, transform.position, true, crit);
             any = true;
         }
@@ -531,8 +625,14 @@ public class Player : MonoBehaviour
 
     private IEnumerator Dash(Vector2 dir)
     {
+        SlowTimer=0; SlowFactor=1;
+        dashStart=Time.time;
+        otherImmunity=Time.time+Mathf.Max(0,Invuln);
+        rewarded=false;
         dashing = true;
         DashCd = DashCooldown;
+        if(Game.I.Run.Relics.Has(Relic.Roll)) PaperArena.Cover(transform.position);
+        Perforation.Tear(transform.position,.65f);
         Invuln = Mathf.Max(Invuln, 0.28f);
         Game.I.Audio.Play("sfx_dash", 0.6f);
         Game.I.Fx.Dust(transform.position, 6);
@@ -542,6 +642,7 @@ public class Player : MonoBehaviour
         {
             t += Time.deltaTime;
             transform.position = Game.I.Rooms.Move(transform.position, dir * 17f * Time.deltaTime, 0.32f);
+            Perforation.Tear(transform.position,.65f);
             Game.I.Fx.Afterimage(Visual.Main);
             yield return null;
         }
@@ -554,7 +655,7 @@ public class Player : MonoBehaviour
     {
         if (Dead || VictoryLocked) return;
         if (QaInvincible) return;
-        if (!ignoreInvuln && Invuln > 0f) return;
+        if (!ignoreInvuln && Evaded()) return;
         float guard = GuardTimer > 0f ? GuardReduction : 0f;
         amount *= 1f - Mathf.Clamp(Stats.damageReduction + guard, 0f, 0.85f);
 
@@ -596,6 +697,7 @@ public class Player : MonoBehaviour
 
         if (amount <= 0f) return;
 
+        Game.I.Run.Streak=0;
         Stats.hp -= amount;
         Game.I.Run.DamageTaken += amount;
         Game.I.Fx.FloatingText(transform.position + Vector3.up * 1.4f, "-" + Mathf.RoundToInt(amount),
@@ -773,8 +875,9 @@ public class Player : MonoBehaviour
 
     private IEnumerator DeathFlow()
     {
+        int run=Game.I.Run.RunId;
         yield return new WaitForSeconds(0.85f);
-        Game.I.PlayerDied();
+        if(Dead && Game.I.Wiped && run==Game.I.Run.RunId) Game.I.PlayerDied();
     }
 
     private static Vector2 Rotate(Vector2 v, float degrees)

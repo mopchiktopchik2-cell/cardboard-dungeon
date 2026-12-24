@@ -12,7 +12,7 @@ public enum HeroClass
 {
     Mage,
     Swordsman,
-    Ranger
+    Ranger, Origami, Puppet, Necro, Engineer, Alchemist
 }
 
 public enum HeroAttackStyle
@@ -197,7 +197,12 @@ public static partial class Data
             new HeroClassDef(HeroClass.Ranger, "РЕЙНДЖЕР", "СЛЕПОЙ ОХОТНИК",
                 "Дальний бой. Залп самонаводящихся стрел и неуязвимый теневой бег.",
                 "ranger", Pal.Green, HeroAttackStyle.Arrow,
-                112f, 5.45f, 7.4f, 0.46f, 8.6f, 0.10f, 0f, 1f)
+                112f, 5.45f, 7.4f, 0.46f, 8.6f, 0.10f, 0f, 1f),
+            new HeroClassDef(HeroClass.Origami,"ОРИГАМИСТ","МАСТЕР СКЛАДОК","Меняет форму и выпускает складки.","hero_folder",Pal.Gold,HeroAttackStyle.Bolt,115,5,11,.65f,7,.05f,0,1),
+            new HeroClassDef(HeroClass.Puppet,"КУКЛОВОД","ТЕАТР НИТЕЙ","Обездвиживает врагов и натягивает нити.","hero_puppet",Pal.Red,HeroAttackStyle.Arrow,98,5,9,.55f,7,.06f,0,1),
+            new HeroClassDef(HeroClass.Necro,"НЕКРОМАНТ","ХРАНИТЕЛЬ ОБРЕЗКОВ","Призывает вырезки и поглощает их силу.","hero_grave",Pal.Purple,HeroAttackStyle.Bolt,101,4.7f,10,.72f,7,.06f,0,1),
+            new HeroClassDef(HeroClass.Engineer,"ИНЖЕНЕР","МЕХАНИК","Ставит турели и взрывные ловушки.","hero_tech",Pal.Teal,HeroAttackStyle.Arrow,126,4.8f,9,.61f,8,.08f,.04f,1),
+            new HeroClassDef(HeroClass.Alchemist,"АЛХИМИК","СМЕСИТЕЛЬ","Чередует холод и огонь для реакций.","hero_brew",Pal.Green,HeroAttackStyle.Bolt,106,5,10,.6f,7,.04f,.02f,1)
         };
     }
 

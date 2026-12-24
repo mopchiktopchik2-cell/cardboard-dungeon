@@ -14,9 +14,36 @@ public static class SelfTest
     {
         passed = 0;
         failed = 0;
-        Debug.Log("[SelfTest] begin v1.7.0");
+        Debug.Log("[SelfTest] begin v2.2.0");
 
         CheckSkills();
+        foreach(int seed in new[]{1,17,1800,int.MaxValue})
+        {
+            var book=new BookRoute(seed);
+            for(int i=1;i<EndlessContent.RoomCap;i++)
+            {
+                var picks=book.Options(i);
+                Check(EndlessContent.IsBoss(i)?picks.Length==1 && picks[0]==Chapter.Boss:
+                    new HashSet<Chapter>(picks).Count==3,"route "+i);
+            }
+        }
+        foreach(string key in new[]{"scissors","maker","painter","stapler"})
+            Check(Resources.Load<Texture2D>("Art/book_"+key)!=null,key);
+        foreach(string key in new[]{"hero_mine","hero_turret","hero_bird","hero_tank","hero_dragon","paper_fold","paper_gate","paper_book","village_0","village_1","village_2","village_3","village_4"})
+            Check(Resources.Load<Texture2D>("Art/"+key)!=null,key);
+        Check(Relics.Catalog.Length==7,"seven relics");
+        foreach(var card in Relics.Catalog) Check(Resources.Load<Texture2D>("Art/"+card.Icon)!=null,card.Name);
+        for(int i=0;i<CombatRules.Pairs.GetLength(0);i++)
+        {
+            string a=CombatRules.Pairs[i,0], b=CombatRules.Pairs[i,1];
+            Check(Data.Skill(a)!=null && Data.Skill(b)!=null && a!=b,"valid pair "+i);
+        }
+        Check(CombatRules.Multiplier(0)==1 && CombatRules.Multiplier(5)==2 && CombatRules.Multiplier(300)==3,"score tiers");
+        var old=new SaveSnapshot{version=1,selectedClass=2,owned="a,b",endlessBestRoom=50};
+        var copy=JsonUtility.FromJson<SaveSnapshot>(JsonUtility.ToJson(old));
+        Check(CloudSave.Upgrade(copy) && copy.version==2 && old.version==1 && copy.selectedClass==2 &&
+            copy.owned==old.owned && copy.endlessBestRoom==50 && copy.bestScore==0,"upgrade copy v1");
+        Check(CloudSave.Upgrade(copy) && !CloudSave.Upgrade(new SaveSnapshot{version=3}),"idempotent and reject future");
         CheckPerks();
         CheckClasses();
         CheckDungeons();
@@ -48,7 +75,7 @@ public static class SelfTest
 
     private static void CheckSkills()
     {
-        Check(Data.Skills.Count == 22, "skills count = 22, got " + Data.Skills.Count);
+        Check(Data.Skills.Count == 35, "skills count = 35, got " + Data.Skills.Count);
         Check(Data.MaxSkillSlots == 5, "max skill slots = 5");
         var ids = new HashSet<string>();
         foreach (var s in Data.Skills)
@@ -122,7 +149,7 @@ public static class SelfTest
               Data.SkillAllowedForClass("golem", HeroClass.Ranger), "golem is shared by all classes");
         Check(ClassSkillCount(HeroClass.Mage) >= 5, "mage has enough skills for all slots");
         Check(ClassSkillCount(HeroClass.Swordsman) >= 5, "swordsman has enough skills for all slots");
-        Check(ClassSkillCount(HeroClass.Ranger) >= 5, "ranger has enough skills for all slots");
+        Check(ClassSkillCount(HeroClass.Ranger) == 8, "ranger has enough skills for all slots");
         Check(Data.PerkAllowedForClass("shieldstart", HeroClass.Swordsman),
             "barrier perk is available to knight");
         Check(!Data.PerkAllowedForClass("shieldstart", HeroClass.Mage),
@@ -166,7 +193,7 @@ public static class SelfTest
 
     private static void CheckAllSkillPools()
     {
-        HeroClass[] heroes = { HeroClass.Mage, HeroClass.Swordsman, HeroClass.Ranger };
+        HeroClass[] heroes = (HeroClass[])System.Enum.GetValues(typeof(HeroClass));
         foreach (var skill in Data.Skills)
         {
             bool any = false;
@@ -215,7 +242,7 @@ public static class SelfTest
 
     private static void CheckClasses()
     {
-        Check(Data.HeroClasses.Count == 3, "hero classes = 3, got " + Data.HeroClasses.Count);
+        Check(Data.HeroClasses.Count == 8, "hero classes = 8, got " + Data.HeroClasses.Count);
         var ids = new HashSet<HeroClass>();
         var styles = new HashSet<HeroAttackStyle>();
         foreach (var hero in Data.HeroClasses)
@@ -223,7 +250,7 @@ public static class SelfTest
             Check(hero != null, "hero class is null");
             if (hero == null) continue;
             Check(ids.Add(hero.Id), "duplicate hero class: " + hero.Id);
-            Check(styles.Add(hero.Style), "duplicate hero attack style: " + hero.Id);
+            Check(styles.Add(hero.Style) || hero.Id>=HeroClass.Origami, "duplicate hero attack style: " + hero.Id);
             Check(!string.IsNullOrEmpty(hero.Name), "hero name is empty: " + hero.Id);
             Check(!string.IsNullOrEmpty(hero.Title), "hero title is empty: " + hero.Id);
             Check(!string.IsNullOrEmpty(hero.Desc), "hero desc is empty: " + hero.Id);
@@ -640,7 +667,7 @@ public static class SelfTest
 
         string[] audio =
         {
-            "sfx_hit", "sfx_shoot", "sfx_heal", "sfx_boss_roar", "music_dungeon", "music_boss", "music_combat"
+            "sfx_rip", "sfx_perfect", "sfx_stapler", "sfx_hit", "sfx_shoot", "sfx_heal", "sfx_boss_roar", "music_dungeon", "music_boss", "music_combat"
         };
         foreach (var a in audio)
         {

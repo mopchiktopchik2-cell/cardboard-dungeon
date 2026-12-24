@@ -17,7 +17,7 @@ namespace Cardboard.EditorTools
         {
             PlayerSettings.productName = "Картонное подземелье";
             PlayerSettings.companyName = "Mopch";
-            PlayerSettings.bundleVersion = "1.7.0";
+            PlayerSettings.bundleVersion = "2.2.0";
             PlayerSettings.defaultScreenWidth = 1600;
             PlayerSettings.defaultScreenHeight = 900;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
@@ -57,6 +57,13 @@ namespace Cardboard.EditorTools
             Debug.Log("[Cardboard] Self tests passed");
         }
 
+        public static void BuildBrowser()
+        {
+            Setup();
+            var report=BuildPipeline.BuildPlayer(new[]{ScenePath},"BuildBrowser",BuildTarget.WebGL,BuildOptions.None);
+            if(report.summary.result!=BuildResult.Succeeded) throw new Exception("WebGL build failed");
+        }
+
         public static void BuildWindows()
         {
             Setup();
@@ -82,6 +89,17 @@ namespace Cardboard.EditorTools
         public static void BuildQA()
         {
             Setup();
+            string original = PlayerSettings.productName;
+            try
+            {
+                PlayerSettings.productName = "CardboardDungeonQA";
+                BuildIsolatedQA();
+            }
+            finally { PlayerSettings.productName = original; }
+        }
+
+        private static void BuildIsolatedQA()
+        {
             Directory.CreateDirectory("Build/qa");
             var options = new BuildPlayerOptions
             {

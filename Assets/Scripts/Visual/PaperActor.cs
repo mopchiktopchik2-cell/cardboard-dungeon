@@ -368,6 +368,60 @@ public class PaperActor : MonoBehaviour
         chargeScale = 1f + Mathf.Max(0f, amount);
     }
 
+    // The two meshes share the same zigzag seam in texture coordinates.
+    public void TearApart()
+    {
+        if (Main==null || Main.sprite==null) return;
+        IsDead=true;
+        if(Shadow!=null) Shadow.enabled=false;
+        if(Aura!=null) Aura.enabled=false;
+        var source=Main.sprite;
+        Main.enabled=false;
+        Game.I.Audio.Play("sfx_rip");
+        for(int side=-1;side<=1;side+=2)
+        {
+            var half=Sprite.Create(source.texture,source.rect,new Vector2(.5f,.5f),source.pixelsPerUnit,0,SpriteMeshType.FullRect);
+            const int count=14;
+            var vertices=new Vector2[2*count+2];
+            var indices=new ushort[count*6];
+            for(int i=0;i<=count;i++)
+            {
+                float y=source.rect.height*i/count;
+                float seam=source.rect.width*(.5f+.043f*Mathf.Sin(2.4f*i)+.021f*Mathf.Cos(3*i));
+                vertices[2*i]=new Vector2(side<0?0:seam,y);
+                vertices[2*i+1]=new Vector2(side<0?seam:source.rect.width,y);
+                if(i==count) break;
+                int j=2*i;
+                indices[6*i]=(ushort)j;
+                indices[6*i+1]=(ushort)(j+2);
+                indices[6*i+2]=(ushort)(j+1);
+                indices[6*i+3]=(ushort)(j+1);
+                indices[6*i+4]=(ushort)(j+2);
+                indices[6*i+5]=(ushort)(j+3);
+            }
+            half.OverrideGeometry(vertices,indices);
+            var piece=new GameObject("Torn paper").AddComponent<SpriteRenderer>();
+            piece.transform.SetParent(Visual,false);
+            piece.sprite=half;
+            piece.sortingOrder=Main.sortingOrder;
+            piece.flipX=Main.flipX;
+            Destroy(half,1.3f);
+            StartCoroutine(Fall(piece,source.bounds.center,Main.flipX?-side:side));
+        }
+    }
+
+    IEnumerator Fall(SpriteRenderer piece,Vector3 start,int sign)
+    {
+        for(float t=0;t<1;t+=Time.deltaTime/.86f)
+        {
+            piece.transform.localPosition=start+new Vector3(sign*.83f*t,1.4f*t-2.6f*t*t,0);
+            piece.transform.localRotation=Quaternion.Euler(0,0,-sign*t*68);
+            piece.color=new Color(1,1,1,Mathf.Clamp01(2-2*t));
+            yield return null;
+        }
+        Destroy(piece.gameObject);
+    }
+
     public void DeathAnim(Vector2 dir, float duration = 0.55f)
     {
         IsDead = true;

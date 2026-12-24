@@ -42,7 +42,6 @@ public class CameraDirector : MonoBehaviour
 
     private void LateUpdate()
     {
-        Fit();
         zoom = Mathf.Lerp(zoom, zoomTarget, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
         focusOffset = Vector3.Lerp(focusOffset, focusTarget, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
         Vector3 pos = BasePosition + focusOffset;
@@ -55,13 +54,13 @@ public class CameraDirector : MonoBehaviour
             pos += new Vector3(n1, n2, 0f) * shakeAmount * k;
         }
         transform.position = pos;
-        Cam.orthographicSize = BaseSize * zoom;
+        Fit();
     }
 
     private void Fit()
     {
         if (Cam == null) return;
-        float aspect = Mathf.Max(0.5f, Cam.aspect);
+        float aspect = Mathf.Max(0.1f, Cam.aspect);
         float size = Mathf.Max(BaseSize, 9.35f / aspect);
         Cam.orthographicSize = size * zoom;
     }

@@ -153,6 +153,16 @@ public static partial class Data
 
     public static readonly List<SkillDef> Skills = new List<SkillDef>
     {
+        new SkillDef("fold","СГИБ","Птица, танк, дракон по очереди. Смена даёт форму на 6 с.",5,"hero_bird",Pal.Gold),
+        new SkillDef("unfold","РАЗВОРОТ","Лезвия по кругу. Активная форма добавляет эффект.",6,"hero_dragon",Pal.Red),
+        new SkillDef("strings","НИТИ","Свяжите до четырёх врагов на 3 с.",7,"hero_puppet",Pal.Red),
+        new SkillDef("tug","РЫВОК НИТЕЙ","Стяните цели в одну точку и ударьте.",6,"icon_chain",Pal.Purple),
+        new SkillDef("raise","АРМИЯ","Поднимите две вырезки на 12 с.",9,"hero_grave",Pal.Purple),
+        new SkillDef("soul","ЖАТВА","Удар вокруг героя и вокруг каждой вырезки.",6,"icon_perk_bomb",Pal.Green),
+        new SkillDef("turret","ТУРЕЛЬ","Стреляет 9 с. До двух турелей.",8,"hero_turret",Pal.Teal),
+        new SkillDef("mine","ЛОВУШКА","Мина взрывается при приближении врага.",5,"hero_mine",Pal.Gold),
+        new SkillDef("solvent","ЛЕДЯНАЯ СМЕСЬ","Холодный состав замораживает группу.",6,"icon_nova",Pal.Teal),
+        new SkillDef("cinder","ГОРЮЧАЯ СМЕСЬ","Огненная взвесь обжигает врагов в области.",6,"icon_fireball",Pal.Red),
         new SkillDef("fireball", "ОГНЕННЫЙ ШАР", "Шар летит в ближайшего врага и взрывается по площади.", 4f,
             "icon_fireball", Pal.Red),
         new SkillDef("shield", "ЩИТ РЫЦАРЯ", "Только рыцарь. Барьер на 30% максимального HP, держится 5 секунд.", 10f,
@@ -179,6 +189,9 @@ public static partial class Data
             "icon_rage", Pal.RedDeep),
         new SkillDef("frost", "ЛЕДЯНАЯ ТЮРЬМА", "Заморозка врагов вокруг на 2 секунды. За это время они теряют 20% максимального HP.", 15f,
             "icon_perk_freeze", Pal.Teal),
+        new SkillDef("ricochet","РИКОШЕТ","Стрела отскакивает к новым целям. +1 отскок за уровень.",6,"icon_ricochet",Pal.Gold),
+        new SkillDef("net","ЛОВЧАЯ СЕТЬ","Обездвиживает группу на 1,7 с. Растут радиус и время.",10,"icon_net",Pal.Green),
+        new SkillDef("decoy","МУЛЯЖ","Отвлекает рядовых врагов в радиусе 6 на 3 с. Растёт время.",12,"icon_decoy",Pal.Gold),
         new SkillDef("volley", "СЕМЬ СТРЕЛ", "Залп из 7 самонаводящихся стрел по ближайшим врагам.", 8f,
             "icon_missiles", Pal.Green),
         new SkillDef("shadowrun", "ТЕНЕВОЙ БЕГ", "3 секунды неуязвимости. Можно стрелять на бегу.", 9f,
@@ -359,8 +372,21 @@ public static partial class Data
         return Skills.Find(s => s.Id == id);
     }
 
+    static readonly string[][] Schools={
+        new[]{"fold","unfold","blink","bulwark","rage","heal","golem"},
+        new[]{"strings","tug","net","decoy","chain","heal","golem"},
+        new[]{"raise","soul","poison","blackhole","rage","heal","golem"},
+        new[]{"turret","mine","ricochet","decoy","net","heal","golem"},
+        new[]{"solvent","cinder","poison","meteor","nova","heal","golem"}
+    };
+
     public static string[] StarterSkills(HeroClass hero)
     {
+        if(hero>=HeroClass.Origami)
+        {
+            var set=Schools[(int)hero-3];
+            return new[]{set[0],set[1]};
+        }
         switch (hero)
         {
             case HeroClass.Swordsman: return new[] { "shield", "cleave" };
@@ -394,7 +420,7 @@ public static partial class Data
 
     private static readonly string[] RangerSkillIds =
     {
-        "volley", "shadowrun", "poison", "heal", "golem"
+        "volley", "shadowrun", "poison", "heal", "golem", "ricochet", "net", "decoy"
     };
 
     private static readonly string[] SharedPerkIds =
@@ -425,6 +451,7 @@ public static partial class Data
 
     public static bool SkillAllowedForClass(string skillId, HeroClass hero)
     {
+        if(hero>=HeroClass.Origami && (int)hero<Data.HeroClasses.Count) return InPool(Schools[(int)hero-3],skillId);
         switch (hero)
         {
             case HeroClass.Mage:
@@ -466,7 +493,7 @@ public static partial class Data
 
     public static string SkillKey(int index)
     {
-        return index == 0 ? "1" : index == 1 ? "2" : index == 2 ? "3" : index == 3 ? "4" : "5";
+        return (index+1).ToString();
     }
 
     public static Color RoomAccent(RoomType type)

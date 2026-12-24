@@ -56,11 +56,14 @@ public class Hazard : MonoBehaviour
             }
             else
             {
-                var p = Game.I.Player;
+                for(int i=0;i<(Game.I.Party?2:1);i++)
+                {
+                var p = i==0?Game.I.Player:Game.I.Partner;
                 if (p != null && !p.Dead && Vector2.Distance(p.transform.position, transform.position) < radius + 0.3f)
                 {
                     p.TakeDamage(dps * 0.45f, transform.position, true, true);
                     p.Poison(1.2f, 2f);
+                }
                 }
             }
         }

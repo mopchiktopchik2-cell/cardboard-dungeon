@@ -22,7 +22,9 @@ public class RoomManager : MonoBehaviour
     public int WaveIndex;
     public bool WaveSpawning;
     public bool Cleared;
-    public bool BossDead;
+    public bool BossDead, Objective,FinalHand;
+    public readonly Queue<Vector2> Fallen=new Queue<Vector2>();
+    public Transform Protected;
 
     /// <summary>Меняется при сносе комнаты, чтобы старые корутины не трогали новый бой.</summary>
     public int CombatToken { get; private set; }
@@ -79,6 +81,21 @@ public class RoomManager : MonoBehaviour
         AddTorches(CurrentTheme);
         AddDoor();
         AddThemeDecor(index, boss, true);
+        if(!boss && (index%5==1 || index%5==3))
+        {
+            bool stage=index%5==3;
+            for(int i=-2;i<=2;i++)
+            {
+                Vector2 pos=new Vector2(i*2.35f,3.8f);
+                AddProp(stage?"hero_puppet":"hero_bird",pos,.54f,0);
+                if(stage) Game.I.Fx.Line(pos,pos+Vector2.up*1.2f,Pal.Gold,.025f,30);
+            }
+        }
+        if(!boss && CurrentRoom.Waves>0 && (Game.I.Run.Route==null || Game.I.Run.Route.At(index)<=Chapter.Elite))
+        {
+            if(index%3==0) Perforation.Build(this);
+            if(index>0) PaperArena.Build(this);
+        }
 
         if (CurrentRoom.Type == RoomType.Treasure)
         {
@@ -322,6 +339,7 @@ public class RoomManager : MonoBehaviour
         {
             int slot = rng.Next(0, available.Count);
             int si = available[slot];
+            if((index%3==0 && si==4) || (index>0 && !boss && (si==5 || si==7))) { available.RemoveAt(slot); continue; }
             available.RemoveAt(slot);
             string name = theme.Props[i % theme.Props.Length];
             float scale = 0.85f + (float)rng.NextDouble() * 0.35f;
@@ -532,8 +550,9 @@ public class RoomManager : MonoBehaviour
     private void SpawnOne(EnemyKind kind, bool elite, Vector2 pos)
     {
         if (BossDead || Game.I == null || Game.I.State != GameState.Combat) return;
-        var e = Enemy.Spawn(kind, pos, Game.I.Run.EnemyHpScale, Game.I.Run.EnemyDamageScale, elite);
+        var e = Enemy.Spawn(kind, pos, Game.I.Run.EnemyHpScale*(Game.I.Party?1.32f:1), Game.I.Run.EnemyDamageScale, elite);
         Enemies.Add(e);
+        if(e.Boss && Game.I.Run.Route!=null) e.gameObject.AddComponent<BookBoss>().Setup(e,Game.I.Run.RoomIndex);
         if (e.Boss || e.MiniBoss)
         {
             Game.I.UI.ShowBossBar(true, e.Def.Name);
@@ -579,8 +598,10 @@ public class RoomManager : MonoBehaviour
         int difficulty = dungeon != null ? (int)dungeon.Difficulty : 0;
         int count = 2 + wave + difficulty;
         if (room > 7) count++;
+        if(Game.I.Run.Route!=null) count=Mathf.Max(2,count-1);
         if (Game.I.Run.Endless) count += Mathf.Min(2, room / 15);
         if (CurrentRoom != null && CurrentRoom.Type == RoomType.Elite) count++;
+        if(Game.I.Party) count+=2;
         count = Mathf.Clamp(count, 2, 9);
         var rng = new System.Random((room + 1) * 977 + wave * 131 + (dungeon != null ? dungeon.Id.GetHashCode() : 0));
         for (int i = 0; i < count; i++)
@@ -668,6 +689,12 @@ public class RoomManager : MonoBehaviour
 
     public void NotifyKilled(Enemy enemy)
     {
+        if(Game.I.Run.Route!=null && enemy!=null && enemy.Boss) Game.I.UI.TaskText.text="";
+        if(enemy!=null && !enemy.Boss && !enemy.StaticTarget)
+        {
+            if(Fallen.Count>=8) Fallen.Dequeue();
+            Fallen.Enqueue(enemy.transform.position);
+        }
         Enemies.Remove(enemy);
         if (enemy != null && enemy.Boss)
         {
@@ -683,7 +710,7 @@ public class RoomManager : MonoBehaviour
 
     private void CheckClear()
     {
-        if (Cleared || WaveSpawning || BossDead) return;
+        if (Objective || Cleared || WaveSpawning || BossDead) return;
         if (Game.I == null || Game.I.State != GameState.Combat) return;
         if (Enemies.Count > 0) return;
         if (CurrentRoom == null) return;
@@ -742,7 +769,9 @@ public class RoomManager : MonoBehaviour
         Game.I.UI.ShowBossBar(false);
 
         // Если игрок уже погиб, победа не должна перебивать поражение.
-        if (Game.I.Player == null || Game.I.Player.Dead || Game.I.State != GameState.Combat) return;
+        if (Game.I.Player == null || Game.I.Wiped || Game.I.State != GameState.Combat) return;
+        Game.I.Rally();
+        if(Game.I.Party) Game.I.Partner.LockVictory();
 
         Game.I.Player.LockVictory();
         victoryRoutine = StartCoroutine(BossVictoryRoutine(Game.I.Run.RunId, CombatToken,
@@ -765,6 +794,20 @@ public class RoomManager : MonoBehaviour
         {
             Game.I.Player.VictoryLocked = false;
             Game.I.OnRoomCleared();
+            yield break;
+        }
+        if(!FinalHand && CurrentDungeon.Id=="throne")
+        {
+            FinalHand=true;
+            Cleared=BossDead=false;
+            Game.I.Player.VictoryLocked=false;
+            if(Game.I.Party) Game.I.Partner.VictoryLocked=false;
+            var hand=Enemy.Spawn(EnemyKind.AbyssColossus,new Vector2(3.2f,0),1,1);
+            Enemies.Add(hand);
+            hand.gameObject.AddComponent<BookBoss>().Setup(hand,19);
+            hand.Hp=hand.MaxHp=Game.I.Party?1550:1080;
+            Game.I.UI.ShowBossBar(true,hand.Def.Name);
+            Game.I.UI.ShowBanner("ПОСЛЕДНЯЯ СТРАНИЦА","Рука создателя тянется к книге",1.3f,Pal.Gold);
             yield break;
         }
         Game.I.Victory();
@@ -843,6 +886,40 @@ public class RoomManager : MonoBehaviour
         }
         if (leaf != null && Game.I != null && Game.I.Fx != null) Game.I.Fx.Dust(leaf.position, 5, 1.1f);
         doorRoutine = null;
+    }
+
+    // Check that a cut cannot separate a living hero from the central lane.
+    public bool SafeCut(Obstacle proposed)
+    {
+        Obstacles.Add(proposed);
+        try
+        {
+            return (Game.I.Player.Dead || ReachLane(Game.I.Player.transform.position)) &&
+                (!Game.I.Party || Game.I.Partner.Dead || ReachLane(Game.I.Partner.transform.position));
+        }
+        finally { Obstacles.Remove(proposed); }
+    }
+
+    bool ReachLane(Vector2 start)
+    {
+        var seen=new HashSet<Vector2Int>();
+        var pending=new Queue<Vector2Int>();
+        pending.Enqueue(Vector2Int.zero);
+        Vector2Int[] directions={Vector2Int.up,Vector2Int.down,Vector2Int.left,Vector2Int.right};
+        while(pending.Count>0)
+        {
+            var cell=pending.Dequeue();
+            Vector2 a=start+(Vector2)cell*.5f;
+            if(a.x<-5.5f && Mathf.Abs(a.y)<1) return true;
+            foreach(var d in directions)
+            {
+                var n=cell+d;
+                Vector2 b=start+(Vector2)n*.5f;
+                if(Mathf.Abs(b.x)>8 || Mathf.Abs(b.y)>4 || seen.Contains(n) || SegmentBlocked(a,b,.31f)) continue;
+                seen.Add(n); pending.Enqueue(n);
+            }
+        }
+        return false;
     }
 
     public Vector2 Move(Vector2 pos, Vector2 delta, float radius)
@@ -1039,6 +1116,11 @@ public class RoomManager : MonoBehaviour
     private void ClearRoom()
     {
         CombatToken++;
+        if(Game.I.Party) Game.I.Partner.Skills.EndRoom();
+        Objective=FinalHand=false; Protected=null; Fallen.Clear();
+        if(Game.I.UI?.TaskText!=null) Game.I.UI.TaskText.text="";
+        Perforation.Clear();
+        if (Game.I.Skills != null) Game.I.Skills.EndRoom();
         BossDead = false;
         Cleared = false;
         WaveIndex = 0;
@@ -1049,6 +1131,7 @@ public class RoomManager : MonoBehaviour
             doorRoutine = null;
         }
         Projectile.ClearAll();
+        foreach(var line in FindObjectsByType<LineFx>(FindObjectsSortMode.None)) Destroy(line.gameObject);
         foreach (var a in FindObjectsOfType<Ally>()) Destroy(a.gameObject);
         foreach (var h in FindObjectsOfType<Hazard>()) Destroy(h.gameObject);
         foreach (var f in FindObjectsOfType<FxSprite>()) Destroy(f.gameObject);
@@ -1060,7 +1143,7 @@ public class RoomManager : MonoBehaviour
         }
         Enemies.Clear();
         Obstacles.Clear();
-        if (Root != null) Destroy(Root.gameObject);
+        if (Root != null) { Root.gameObject.SetActive(false); Destroy(Root.gameObject); }
         Root = null;
         doorLeaf = null;
         doorLight = null;

@@ -281,6 +281,16 @@ public static class EndlessContent
     {
         switch (skillId)
         {
+            case "fold": return "щит при каждой смене формы.";
+            case "unfold": return "второй круг бумажных лезвий.";
+            case "strings": return "нити охватывают до восьми врагов.";
+            case "tug": return "рывок нитей оглушает соседей.";
+            case "raise": return "четыре воина вместо двух.";
+            case "soul": return "жатва лечит за каждую вырезку.";
+            case "turret": return "двойной темп стрельбы установки.";
+            case "mine": return "мина замораживает выживших.";
+            case "solvent": return "смесь разъедает броню на 5 с.";
+            case "cinder": return "остаётся дымящаяся лужа.";
             case "fireball": return "шар расщепляется на три огненных снаряда.";
             case "shield": return "щит обжигает атакующих ответным уроном.";
             case "nova": return "волна холода проходит вторым, более мощным импульсом.";
@@ -294,6 +304,9 @@ public static class EndlessContent
             case "golem": return "на поле выходят два картонных голема.";
             case "rage": return "берсерк усиливает урон и возвращает здоровье с каждого удара.";
             case "frost": return "тюрьма накрывает всю арену и вытягивает больше HP.";
+            case "ricochet": return "может снова поразить прежнюю цель после отскока.";
+            case "net": return "пропитанная ядом сеть отравляет на 5 секунд.";
+            case "decoy": return "муляж взрывается в конце действия.";
             case "volley": return "стрелы пробивают врагов и взрываются.";
             case "shadowrun": return "теневой бег обнуляет перезарядку остальных навыков.";
             case "cleave": return "после удара расходится широкая ударная волна.";

@@ -49,7 +49,7 @@ public class CoinPickup : MonoBehaviour
             velocity = Vector2.Lerp(velocity, Vector2.zero, Time.deltaTime * 7f);
         }
 
-        var player = Game.I.Player;
+        var player = Game.I.Closest(transform.position);
         if (player != null && !player.Dead)
         {
             Vector2 toPlayer = (Vector2)player.transform.position + Vector2.up * 0.55f - (Vector2)transform.position;

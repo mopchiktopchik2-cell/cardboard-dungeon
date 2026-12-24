@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class SkillSystem : MonoBehaviour
+public partial class SkillSystem : MonoBehaviour
 {
     public class Slot
     {
@@ -17,13 +17,13 @@ public class SkillSystem : MonoBehaviour
         public float Duration => 1f + Mathf.Max(0, Level - 1) * 0.08f;
     }
 
-    public Slot[] Slots = new Slot[5];
+    public Slot[] Slots = new Slot[Data.MaxSkillSlots+1];
+    public int Cap=>Data.MaxSkillSlots+(Game.I.Run.Relics.Has(Relic.Page)?1:0);
     public int MaxSlots = 2;
     public Player Player;
     public bool CdrPulse;
 
-    private static HeroClass CurrentHero =>
-        Game.I != null && Game.I.Run != null ? Game.I.Run.Hero : MetaProgress.SelectedClass;
+    private HeroClass CurrentHero => Player.CurrentHero;
 
     public void Init(Player player)
     {
@@ -32,8 +32,80 @@ public class SkillSystem : MonoBehaviour
         ResetForRun();
     }
 
+    float vortexUntil, vortexRadius, shieldCap, shieldUntil;
+    Vector2 vortex;
+    public float PoisonWindow => Pair(3) ? Mathf.Max(0, poisonEnd-Time.time) : 0;
+    float poisonEnd;
+    bool shadowPending;
+    SpriteRenderer echo, lure;
+    public Transform Lure => lure==null ? null : lure.transform;
+    readonly bool[] seen=new bool[CombatRules.Pairs.GetLength(0)];
+    readonly Queue<Hazard> pools=new Queue<Hazard>();
+
+    SpriteRenderer Copy(Color tint)
+    {
+        var sr=new GameObject("Paper double").AddComponent<SpriteRenderer>();
+        sr.transform.SetParent(Game.I.Rooms.Root);
+        sr.transform.position=Player.Visual.Main.transform.position;
+        sr.transform.localScale=Player.Visual.Main.transform.lossyScale;
+        sr.sprite=Player.Visual.Main.sprite;
+        sr.flipX=Player.Visual.Main.flipX;
+        sr.color=tint;
+        sr.sortingOrder=1410;
+        return sr;
+    }
+
+    public void Rain(Vector2 p,float damage)
+    {
+        if(!Pair(3)) return;
+        while(pools.Count>=CombatRules.MaxPools)
+        {
+            var h=pools.Dequeue();
+            if(h!=null) h.Defuse();
+        }
+        pools.Enqueue(Hazard.Poison(p,.88f,damage*.36f,2.4f,true));
+    }
+
+    IEnumerator Distract(float duration,bool mastery,float damage)
+    {
+        if(lure!=null) Destroy(lure.gameObject);
+        var paper=lure=Copy(new Color(1,.75f,.36f));
+        Game.I.Audio.Play("sfx_rip");
+        yield return new WaitForSeconds(duration);
+        if(paper==null) yield break;
+        var pos=paper.transform.position;
+        Destroy(paper.gameObject);
+        Game.I.Fx.Dust(pos,12);
+        if(!mastery) yield break;
+        Game.I.Fx.Explosion(pos,3,Pal.Gold);
+        Game.I.Rooms.DamageEnemies(pos,3,damage);
+    }
+
+    public bool Pair(int i) => HasSkill(CombatRules.Pairs[i,0]) && HasSkill(CombatRules.Pairs[i,1]);
+    public int ComboCount {get; private set;}
+    public void Trigger(int i, Vector3 pos)
+    {
+        ComboCount++;
+        Game.I.Fx.FloatingText(pos+Vector3.up*1.35f,CombatRules.Pairs[i,2],Pal.Gold,.85f);
+        Game.I.Audio.Play("sfx_perfect",.52f,.8f+i*.12f);
+    }
+    public void EndRoom()
+    {
+        StopAllCoroutines();
+        ClearSchool();
+        if(lure!=null) Destroy(lure.gameObject);
+        if(echo!=null) Destroy(echo.gameObject);
+        echo=lure=null;
+        shadowPending=false;
+        pools.Clear();
+        vortexUntil=poisonEnd=shieldUntil=0;
+    }
+
     public void ResetForRun()
     {
+        EndRoom();
+        ComboCount=0;
+        System.Array.Clear(seen,0,seen.Length);
         MaxSlots = 2;
         for (int i = 0; i < Slots.Length; i++)
         {
@@ -59,7 +131,7 @@ public class SkillSystem : MonoBehaviour
 
     public void UnlockSlot()
     {
-        MaxSlots = Mathf.Clamp(MaxSlots + 1, 2, Data.MaxSkillSlots);
+        MaxSlots = Mathf.Clamp(MaxSlots + 1, 2, Cap);
     }
 
     public bool AddSkill(string id)
@@ -105,15 +177,37 @@ public class SkillSystem : MonoBehaviour
     private void Update()
     {
         if (Game.I == null || Player == null) return;
+        if(formEnd>0 && Time.time>=formEnd) { formEnd=0; Player.SetClassVisual(CurrentHero); }
         float dt = Time.deltaTime;
         for (int i = 0; i < Slots.Length; i++)
         {
             if (Slots[i].Cd > 0f) Slots[i].Cd = Mathf.Max(0f, Slots[i].Cd - dt);
         }
         if (Game.I.State != GameState.Combat || Player.Dead) return;
-        for (int i = 0; i < Data.MaxSkillSlots; i++)
+        for(int i=0;i<seen.Length;i++)
         {
-            bool pressed = Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i);
+            if(Game.I.UI.BannerVisible || seen[i] || !Pair(i)) continue;
+            seen[i]=true;
+            if(!Player.Second) Game.I.UI.Reveal(i);
+            break;
+        }
+        if(!Pair(4))
+        {
+            shadowPending=false;
+            if(echo!=null) Destroy(echo.gameObject);
+        }
+        if(shadowPending && Player.ShadowRunTimer<=0)
+        {
+            shadowPending=false;
+            if(echo!=null) Destroy(echo.gameObject);
+            echo=Copy(new Color(.35f,.86f,1,.62f));
+        }
+        for (int i = 0; i < MaxSlots; i++)
+        {
+            bool pressed=Player.Second?
+                (i==0?(Input.GetKeyDown(KeyCode.O)||Input.GetKeyDown(KeyCode.JoystickButton2)):
+                (Input.GetKeyDown(KeyCode.P)||Input.GetKeyDown(KeyCode.JoystickButton3))):
+                Input.GetKeyDown(KeyCode.Alpha1+i)||Input.GetKeyDown(KeyCode.Keypad1+i);
             if (pressed) TryCast(i);
         }
     }
@@ -143,10 +237,11 @@ public class SkillSystem : MonoBehaviour
         var player = Player;
         Vector2 pos = player.transform.position;
         Vector2 origin = pos + Vector2.up * 0.8f;
-        Enemy target = rooms.NearestEnemy(pos, 13f);
+        Enemy target = player.Locked != null ? player.Locked : rooms.NearestEnemy(pos, 13f);
         float power = slot.Power;
         float area = slot.Area;
 
+        if(CurrentHero>=HeroClass.Origami && CastSchool(slot,target,pos)) return true;
         switch (def.Id)
         {
             case "fireball":
@@ -185,11 +280,44 @@ public class SkillSystem : MonoBehaviour
                 Game.I.Shake(slot.Mastery ? 0.25f : 0.14f, 0.32f);
                 return true;
             }
+            case "ricochet":
+                if(target==null) return false;
+                Projectile.Player(origin,(Vector2)target.transform.position+Vector2.up*.5f-origin,
+                    player.DamageOut(19*power),19,"proj_arrow",Pal.Gold,1.3f,
+                    jumps:slot.Level+1,repeat:slot.Mastery);
+                Game.I.Audio.Play("sfx_shoot",.7f,1.4f);
+                return true;
+            case "net":
+            {
+                if(target==null) return false;
+                var center=target.transform.position;
+                float r=2.4f*area;
+                foreach(var e in rooms.EnemiesInRadius(center,r))
+                {
+                    e.Stun(1.7f*slot.Duration);
+                    if(slot.Mastery) e.Poison(5,9*power);
+                }
+                for(int n=-3;n<=3;n++)
+                {
+                    float x=r*n/4, y=Mathf.Sqrt(r*r-x*x);
+                    var a=new Vector3(x,y); var b=new Vector3(x,-y);
+                    Game.I.Fx.Line(center+a,center+b,Pal.Gold,.045f,1.7f*slot.Duration);
+                    Game.I.Fx.Line(center+new Vector3(y,x),center+new Vector3(-y,x),Pal.Gold,.045f,1.7f*slot.Duration);
+                }
+                Game.I.Audio.Play("sfx_rip",.7f,1.45f);
+                return true;
+            }
+            case "decoy":
+                StartCoroutine(Distract(3*slot.Duration,slot.Mastery,player.DamageOut(40*power)));
+                return true;
             case "volley":
             {
                 int count = slot.Mastery ? 12 : 7;
                 var targets = rooms.NearestEnemies(pos, 14f, count);
                 if (targets.Count == 0) return false;
+                bool rain=PoisonWindow>0;
+                if(rain) Trigger(3,pos);
+                if(echo!=null && Pair(4)) Trigger(4,echo.transform.position);
                 Vector2 baseDir = ((Vector2)targets[0].transform.position + Vector2.up * 0.5f - origin).normalized;
                 for (int i = 0; i < count; i++)
                 {
@@ -199,8 +327,12 @@ public class SkillSystem : MonoBehaviour
                     aim = Rotate(aim, (i - (count - 1) * 0.5f) * (slot.Mastery ? 4f : 5f));
                     Projectile.Player(origin, aim, player.DamageOut(10f * power), 17.5f, "proj_arrow",
                         new Color(0.72f, 1f, 0.62f), 1.15f, slot.Mastery ? 2 : 1,
-                        slot.Mastery ? 1.5f * area : 0f, false, false, false, true, 3.4f);
+                        slot.Mastery ? 1.5f * area : 0f, false, false, false, true, 3.4f,rain:rain);
+                    if(echo!=null && Pair(4))
+                        Projectile.Player(echo.transform.position+Vector3.up*.7f,aim,
+                            player.DamageOut(10*power*CombatRules.EchoDamage),17.5f,"proj_arrow",Color.cyan,1.1f,homes:true);
                 }
+                if(echo!=null) { Destroy(echo.gameObject); echo=null; }
                 Game.I.Fx.Sprite("fx_glow", origin, 0.8f, 0.18f,
                     new Color(0.65f, 1f, 0.5f, 0.65f), 1660);
                 Game.I.Audio.Play("sfx_shoot", 0.75f, 1.05f);
@@ -208,6 +340,7 @@ public class SkillSystem : MonoBehaviour
             }
             case "shadowrun":
             {
+                shadowPending=Pair(4);
                 player.StartShadowRun(Data.ShadowRunDuration * slot.Duration);
                 if (slot.Mastery) ResetCooldowns();
                 return true;
@@ -222,6 +355,8 @@ public class SkillSystem : MonoBehaviour
                 float amount = player.Stats.maxHp * (slot.Mastery ? 0.50f : Data.KnightShieldPercent) *
                                (1f + Mathf.Max(0, slot.Level - 1) * 0.04f);
                 player.AddShield(amount, Data.ShieldDuration * slot.Duration, slot.Mastery);
+                shieldCap=player.Shield;
+                shieldUntil=Time.time+Data.ShieldDuration*slot.Duration;
                 return true;
             }
             case "nova":
@@ -277,6 +412,7 @@ public class SkillSystem : MonoBehaviour
                 if (target == null) return false;
                 float radius = 2.3f * area;
                 float duration = 6f * slot.Duration;
+                poisonEnd=Time.time+duration;
                 float dps = 6f * power;
                 Hazard.Poison(target.transform.position, radius, dps, duration, true);
                 Game.I.Fx.Dust(target.transform.position, 8, 0.8f);
@@ -478,6 +614,7 @@ public class SkillSystem : MonoBehaviour
         float t = 0f;
         while (t < duration)
         {
+            while(Game.I!=null && Game.I.State==GameState.Pause) yield return null;
             if (Game.I == null || Game.I.State != GameState.Combat || player == null || player.Dead)
                 yield break;
             t += Time.deltaTime;
@@ -489,6 +626,11 @@ public class SkillSystem : MonoBehaviour
                 if (e == null || e.Dead || !hit.Add(e)) continue;
                 e.TakeDamage(damage, player.transform.position, true, false);
                 e.Stun(stunTime);
+                if(Pair(2) && Time.time<shieldUntil && player.Shield>0 && player.Shield<shieldCap)
+                {
+                    player.Shield=Mathf.Min(shieldCap,player.Shield+shieldCap*CombatRules.Refund);
+                    Trigger(2,e.transform.position);
+                }
                 Game.I.Fx.Slash(e.transform.position, dir);
             }
             yield return null;
@@ -505,6 +647,7 @@ public class SkillSystem : MonoBehaviour
         float damage = player.DamageOut(26f * slot.Power);
         for (int i = 0; i < strikes; i++)
         {
+            while(Game.I!=null && Game.I.State==GameState.Pause) yield return null;
             if (Game.I == null || Game.I.State != GameState.Combat || player == null || player.Dead)
                 yield break;
             var targets = Game.I.Rooms.NearestEnemies(player.transform.position, 10f, 1);
@@ -514,6 +657,7 @@ public class SkillSystem : MonoBehaviour
             p = Game.I.Rooms.Clamp(p, 0.7f);
             Game.I.Fx.TelegraphedCircle(p, radius, 0.32f, new Color(1f, 0.9f, 0.45f));
             yield return new WaitForSeconds(0.32f);
+            while(Game.I!=null && Game.I.State==GameState.Pause) yield return null;
             if (Game.I == null || Game.I.State != GameState.Combat || player == null || player.Dead)
                 yield break;
             Game.I.Fx.Line(p + Vector2.up * 5f, p,
@@ -537,11 +681,13 @@ public class SkillSystem : MonoBehaviour
         float duration = (slot.Mastery ? 3.0f : 2.2f) * slot.Duration;
         float radius = (slot.Mastery ? 3.8f : 3.2f) * slot.Area;
         float pullRadius = radius * 2.1f;
+        vortex=center; vortexUntil=Time.time+duration; vortexRadius=radius;
         float tick = 0f;
         float pulse = 0f;
         Game.I.Fx.Ring(center, new Color(0.65f, 0.35f, 1f, 0.8f), radius, 0.5f);
         while (duration > 0f)
         {
+            while(Game.I!=null && Game.I.State==GameState.Pause) yield return null;
             if (Game.I == null || Game.I.State != GameState.Combat || player == null || player.Dead)
                 yield break;
             float dt = Time.deltaTime;
@@ -631,6 +777,7 @@ public class SkillSystem : MonoBehaviour
         if (slot.Mastery)
         {
             yield return new WaitForSeconds(0.3f);
+            while(Game.I!=null && Game.I.State==GameState.Pause) yield return null;
             if (Game.I == null || Game.I.State != GameState.Combat || player == null || player.Dead) yield break;
             float shockRadius = radius * 1.65f;
             Game.I.Fx.Ring(center + Vector2.up * 0.45f, new Color(1f, 0.7f, 0.3f, 0.9f), shockRadius, 0.45f);
@@ -652,7 +799,18 @@ public class SkillSystem : MonoBehaviour
 
     private IEnumerator MeteorRoutine(Vector2 p, float delay, float damage, float radius, bool mastery)
     {
-        yield return new WaitForSeconds(delay);
+        bool boost=false;
+        float impact=Time.time+delay;
+        while(Time.time<impact)
+        {
+            if(Game.I.State==GameState.Pause) { yield return null; continue; }
+            if(Game.I.State!=GameState.Combat) yield break;
+            boost=Pair(1) && impact<=vortexUntil && Vector2.Distance(p,vortex)<=vortexRadius;
+            if(boost && impact-Time.time<.4f)
+                foreach(var e in Game.I.Rooms.EnemiesInRadius(p,vortexRadius*2)) e.Pull(p,13f);
+            yield return null;
+        }
+        if(boost && Pair(1)) { Trigger(1,p); damage*=CombatRules.MeteorBonus; }
         if (Game.I == null || Game.I.State != GameState.Combat) yield break;
         MeteorImpact(p, damage, radius);
         if (!mastery) yield break;
